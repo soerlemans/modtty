@@ -12,18 +12,20 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "ffi/janet"
-import u "ffi/sys_util"
 import vterm "ffi/vterm"
 import scr "scripting"
 
-import render "render"
+import r "render"
 import s "session"
 import ml "session/modeline"
+import p "session/preferences"
 import tty "session/tty"
 import t "types"
+import u "util"
 
 FpsContext :: struct {
 	fps:         f32,
+	fps_color:   sdl.Color,
 	frame_count: u32,
 	last_tick:   u64,
 }
@@ -51,6 +53,82 @@ is_modifier_key :: proc(key: sdl.Keycode) -> bool {
 	)
 }
 
+handle_keybind :: proc(sesh: ^s.Session, event: sdl.Event) {
+	// If only a modifier was pressed just ignore.
+	if is_modifier_key(event.key.key) do return
+
+	// TODO: Move to function.
+	kmod: vterm.VTermModifier = .NONE
+	is_ctrl := (event.key.mod & (sdl.KMOD_LCTRL | sdl.KMOD_RCTRL)) != {}
+	if is_ctrl {
+		kmod |= .CTRL
+	}
+
+	is_shift := (event.key.mod & (sdl.KMOD_LSHIFT | sdl.KMOD_RSHIFT)) != {}
+	if is_shift {
+		kmod |= .SHIFT
+	}
+
+	is_alt := (event.key.mod & (sdl.KMOD_LALT | sdl.KMOD_RALT)) != {}
+	if is_alt {
+		kmod |= .ALT
+	}
+
+	switch event.key.key {
+	// TODO: Clean up.
+	case sdl.K_RETURN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .ENTER, kmod)
+
+	case sdl.K_BACKSPACE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .BACKSPACE, kmod)
+
+	case sdl.K_TAB:
+		vterm.vterm_keyboard_key(sesh.term.vt, .TAB, kmod)
+
+	case sdl.K_ESCAPE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .ESCAPE, kmod)
+
+	case sdl.K_UP:
+		vterm.vterm_keyboard_key(sesh.term.vt, .UP, kmod)
+
+	case sdl.K_DOWN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .DOWN, kmod)
+
+	case sdl.K_LEFT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .LEFT, kmod)
+
+	case sdl.K_RIGHT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .RIGHT, kmod)
+
+	case sdl.K_INSERT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .INS, kmod)
+
+	case sdl.K_DELETE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .DEL, kmod)
+
+	case sdl.K_HOME:
+		vterm.vterm_keyboard_key(sesh.term.vt, .HOME, kmod)
+
+	case sdl.K_END:
+		vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
+
+	case sdl.K_PAGEUP:
+		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
+
+	case sdl.K_PAGEDOWN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
+
+	case:
+		// Ignore empty modifiers and if only a shift is present.
+		// As we have capitalization be handled by .TEXT_INPUT case.
+		if kmod != .NONE && (kmod & (.SHIFT)) == .NONE {
+			// SDL Keytypes map to ASCII table.
+			vterm.vterm_keyboard_unichar(sesh.term.vt, u32(event.key.key), kmod)
+			sesh.term.dirty = true
+		}
+	}
+}
+
 main :: proc() {
 	log_level: log.Level = .Debug when ODIN_DEBUG else .Info
 	context.logger = log.create_console_logger(log_level)
@@ -62,7 +140,7 @@ main :: proc() {
 	sesh: s.Session
 
 	// Set preferences to defaults.
-	sesh.prefs = t.default_preferences()
+	sesh.prefs = p.default_preferences()
 	defer free(sesh.prefs)
 
 	// Initialize modeline.
@@ -88,46 +166,15 @@ main :: proc() {
 	sesh.env = scr.init_scripting(&sesh)
 	defer scr.deinit_scripting()
 
-	// SDL3 init.
-	if !sdl.Init({.VIDEO}) {
-		fmt.println("Failed to initialize SDL3:", sdl.GetError())
-		return
+	// Initialize SDL3/TTF with window, etc.
+	sesh.render_ctx = r.render_ctx_init(win_w, win_h, sesh.prefs)
+	if sesh.render_ctx == nil {
+		os.exit(1)
 	}
-	defer sdl.Quit()
-
-	if !ttf.Init() {
-		fmt.println("Failed to initialize TTF:", sdl.GetError())
-		return
-	}
-	defer ttf.Quit()
-
-	// Load font.
-	font := render.load_font(sesh.prefs)
-	defer ttf.CloseFont(font)
-
-	window := sdl.CreateWindow(sesh.prefs.title, win_w, win_h, {.RESIZABLE})
-	if window == nil do return
-	defer sdl.DestroyWindow(window)
-
-	_ = sdl.StartTextInput(window)
-	defer _ = sdl.StopTextInput(window)
-
-	// Create renderer for the window.
-	renderer := sdl.CreateRenderer(window, nil)
-	if renderer == nil do return
-	defer sdl.DestroyRenderer(renderer)
-
-	ctx := render.RenderContext{renderer, font}
-
-	// Create a text engine tied to your SDL renderer.
-	text_engine := ttf.CreateRendererTextEngine(renderer)
-	if text_engine == nil {
-		fmt.eprintln("Failed to create text engine:", sdl.GetError())
-	}
-	defer ttf.DestroyRendererTextEngine(text_engine)
+	defer r.render_ctx_destroy(sesh.render_ctx)
 
 	// Event loop.
-	fps_ctx := FpsContext{60.0, 0, sdl.GetTicks()}
+	fps_ctx := FpsContext{60.0, u.ccode_to_color("#4ADE80"), 0, sdl.GetTicks()}
 	for running := true; running; {
 		update_fps(&fps_ctx)
 
@@ -144,79 +191,7 @@ main :: proc() {
 				running = false
 
 			case .KEY_DOWN:
-				// If only a modifier was pressed just ignore.
-				if is_modifier_key(event.key.key) do break
-
-				// TODO: Move to function.
-				kmod: vterm.VTermModifier = .NONE
-				is_ctrl := (event.key.mod & (sdl.KMOD_LCTRL | sdl.KMOD_RCTRL)) != {}
-				if is_ctrl {
-					kmod |= .CTRL
-				}
-
-				is_shift := (event.key.mod & (sdl.KMOD_LSHIFT | sdl.KMOD_RSHIFT)) != {}
-				if is_shift {
-					kmod |= .SHIFT
-				}
-
-				is_alt := (event.key.mod & (sdl.KMOD_LALT | sdl.KMOD_RALT)) != {}
-				if is_alt {
-					kmod |= .ALT
-				}
-
-				switch event.key.key {
-				// TODO: Clean up.
-				case sdl.K_RETURN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .ENTER, kmod)
-
-				case sdl.K_BACKSPACE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .BACKSPACE, kmod)
-
-				case sdl.K_TAB:
-					vterm.vterm_keyboard_key(sesh.term.vt, .TAB, kmod)
-
-				case sdl.K_ESCAPE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .ESCAPE, kmod)
-
-				case sdl.K_UP:
-					vterm.vterm_keyboard_key(sesh.term.vt, .UP, kmod)
-
-				case sdl.K_DOWN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .DOWN, kmod)
-
-				case sdl.K_LEFT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .LEFT, kmod)
-
-				case sdl.K_RIGHT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .RIGHT, kmod)
-
-				case sdl.K_INSERT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .INS, kmod)
-
-				case sdl.K_DELETE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .DEL, kmod)
-
-				case sdl.K_HOME:
-					vterm.vterm_keyboard_key(sesh.term.vt, .HOME, kmod)
-
-				case sdl.K_END:
-					vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
-
-				case sdl.K_PAGEUP:
-					vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
-
-				case sdl.K_PAGEDOWN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
-
-				case:
-					// Ignore empty modifiers and if only a shift is present.
-					// As we have capitalization be handled by .TEXT_INPUT case.
-					if kmod != .NONE && (kmod & (.SHIFT)) == .NONE {
-						// SDL Keytypes map to ASCII table.
-						vterm.vterm_keyboard_unichar(sesh.term.vt, u32(event.key.key), kmod)
-						sesh.term.dirty = true
-					}
-				}
+				handle_keybind(&sesh, event)
 
 			case .TEXT_INPUT:
 				text_ptr := event.text.text
@@ -233,8 +208,8 @@ main :: proc() {
 					sesh.term,
 					f32(win_w),
 					f32(win_h),
-					f32(render.font_w),
-					f32(render.font_h),
+					f32(r.font_w),
+					f32(r.font_h),
 					sesh.prefs,
 				)
 				sesh.term.dirty = true
@@ -242,18 +217,35 @@ main :: proc() {
 		}
 
 		sdl.SetRenderDrawColor(
-			renderer,
+			sesh.render_ctx.renderer,
 			sesh.prefs.bg_color.r,
 			sesh.prefs.bg_color.g,
 			sesh.prefs.bg_color.b,
 			sesh.prefs.bg_color.a,
 		)
-		sdl.RenderClear(renderer)
+		sdl.RenderClear(sesh.render_ctx.renderer)
 
-		tty.render_terminal(sesh.term, &ctx, sesh.prefs)
-		ml.render_modeline(&ctx, f32(win_h), f32(win_w), sesh.env, sesh.modeline, sesh.prefs)
+		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)
+		ml.render_modeline(
+			sesh.render_ctx,
+			f32(win_h),
+			f32(win_w),
+			sesh.env,
+			sesh.modeline,
+			sesh.prefs,
+		)
 
-		sdl.RenderPresent(renderer)
-		free_all(context.temp_allocator)
+		// Draw FPS on debug builds.
+		when ODIN_DEBUG {
+			fps_text := fmt.aprintf("FPS: %d", int(fps_ctx.fps))
+			defer delete(fps_text)
+			x_col := max(f32(win_w / r.font_w) - f32(len(fps_text)), 0.0)
+			// y_col := max(f32(win_h / r.font_h) - 2, 0.0)
+			y_col: f32 = 0.0
+
+			r.render_string(sesh.render_ctx, fps_text, x_col, y_col, fps_ctx.fps_color)
+		}
+
+		sdl.RenderPresent(sesh.render_ctx.renderer)
 	}
 }

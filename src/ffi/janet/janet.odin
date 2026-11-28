@@ -1,6 +1,13 @@
 package janet
 
 import "core:c"
+import "core:strconv"
+import "base:runtime"
+import "core:log"
+import "core:fmt"
+import "core:strings"
+
+import t "../../types"
 
 // FIXME: No Windows compilation at the moment.
 when ODIN_OS == .Windows {
@@ -15,6 +22,10 @@ when ODIN_OS == .Windows {
 
 // Janet's primary 64-bit tagged value type.
 Janet :: u64
+JanetString :: cstring
+JanetSymbol :: cstring
+JanetKeyword :: cstring
+JanetTuple :: []^Janet
 
 JanetCFunction :: #type proc "c" (argc: i32, argv: [^]Janet) -> Janet
 
@@ -94,6 +105,20 @@ JanetGCObject :: struct {
 		data: JanetGCObjectData
 }
 
+JanetBuffer :: struct {
+    gc: JanetGCObject,
+    count: i32,
+    capacity: i32,
+    data: ^u8,
+}
+
+JanetStringHead  :: struct {
+    gc : JanetGCObject,
+    length, i32,
+    hash: i32,
+    data: ^u8,
+}
+
 JanetFiber :: struct {
 		gc: JanetGCObject, // GC Object stuff.
     flags: i32, // More flags.
@@ -121,8 +146,12 @@ foreign libjanet {
 	janet_pcall :: proc(fun: ^JanetFunction, argn: i32, argv: ^Janet, out: ^Janet, f: ^^JanetFiber) -> JanetSignal ---
 	janet_call :: proc(fun: ^JanetFunction, argn: i32, argv: ^Janet) -> Janet ---
 	janet_mcall :: proc(name: cstring, argn: i32, argv: ^Janet) -> Janet ---
+	janet_stacktrace :: proc(fiber: ^JanetFiber, err: Janet) -> Janet ---
 
-		// Typing:
+	// String functions:
+	janet_string_head ::proc(s: JanetString) -> ^JanetStringHead  ---
+
+	// Typing:
 	janet_type :: proc "c" (x: Janet) -> JanetType ---
 	janet_checktype :: proc "c" (x: Janet, type: JanetType ) -> c.int ---
 	janet_truthy :: proc "c" (x: Janet) -> c.int ---
@@ -130,9 +159,6 @@ foreign libjanet {
 	// Environment:
 	janet_gcroot :: proc "c" (root: Janet) ---
 	janet_gcunroot :: proc "c" (root: Janet) -> c.int ---
-
-	janet_table_get :: proc "c" (t: ^JanetTable, key: Janet) -> Janet ---
-		janet_table_put :: proc "c" (t: ^JanetTable, key: Janet, val: Janet) ---
 
 	janet_fiber :: proc "c"(callee: ^JanetFunction, capacity: i32, argc: i32, argv: ^Janet) -> ^JanetFiber ---
 	janet_fiber_reset :: proc "c"(fiber: ^JanetFiber, callee: ^JanetFunction, argc: i32, argv: ^Janet) -> ^JanetFiber ---
@@ -149,9 +175,18 @@ foreign libjanet {
 	janet_dobytes :: proc "c" (env: ^JanetTable, str: ^u8, len: i32, sourcePath: cstring, out: ^Janet) -> c.int ---
 	janet_dostring :: proc "c" (env: ^JanetTable, str: cstring, sourcePath: cstring, out: ^Janet) -> c.int ---
 
+	// String:
+	janet_string :: proc "c" (buf: cstring, len: i32) -> JanetString ---
+
 	// C types:
-	janet_csymbol :: proc "c" (str: cstring) -> rawptr ---
-	janet_cstring :: proc "c" (str: cstring) -> ^u8 ---
+	janet_symbol :: proc "c" (str: cstring, len: i32) -> JanetSymbol ---
+	janet_csymbol :: proc "c" (str: cstring) -> JanetSymbol ---
+	janet_cstring :: proc "c" (str: cstring) -> JanetString ---
+
+	// Table
+	janet_table :: proc "c" (cap: i32) -> ^JanetTable ---
+	janet_table_get :: proc "c" (t: ^JanetTable, key: Janet) -> Janet ---
+	janet_table_put :: proc "c" (t: ^JanetTable, key: Janet, val: Janet) ---
 
 	// Wrap:
 	janet_wrap_nil :: proc "c" () -> Janet ---
@@ -159,8 +194,8 @@ foreign libjanet {
 	janet_wrap_true :: proc "c" () -> Janet ---
 	janet_wrap_false :: proc "c" () -> Janet ---
 	janet_wrap_boolean :: proc "c" (val: c.bool) -> Janet ---
-	janet_wrap_string :: proc "c" (s: ^u8) -> Janet ---
-	janet_wrap_keyword :: proc "c" (sym: rawptr) -> Janet ---
+	janet_wrap_string :: proc "c" (s: JanetString) -> Janet ---
+	janet_wrap_keyword :: proc "c" (sym: JanetKeyword) -> Janet ---
   janet_wrap_function :: proc "c" (fn: ^JanetFunction) -> Janet ---
   janet_wrap_cfunction :: proc "c" (fn: JanetCFunction) -> Janet ---
 	janet_wrap_table :: proc "c" (x: ^JanetTable) -> Janet ---
@@ -171,9 +206,13 @@ foreign libjanet {
 	janet_unwrap_integer :: proc "c" (x: Janet) -> i32 ---
 	janet_unwrap_number :: proc "c" (x: Janet) -> f64 ---
 	janet_unwrap_table :: proc "c" (x: Janet) -> ^JanetTable ---
-	janet_unwrap_string :: proc "c" (x: Janet) -> cstring ---
+	janet_unwrap_buffer :: proc "c" (x: Janet) -> ^JanetBuffer ---
+	janet_unwrap_string :: proc "c" (x: Janet) -> JanetString ---
+	janet_unwrap_symbol :: proc "c" (x: Janet) -> JanetSymbol ---
+	janet_unwrap_keyword :: proc "c" (x: Janet) -> JanetKeyword ---
 	janet_unwrap_function :: proc "c" (x: Janet) -> ^JanetFunction ---
 	janet_unwrap_pointer :: proc "c" (x: Janet) -> rawptr ---
+	janet_unwrap_boolean :: proc "c" (x: Janet) -> c.int ---
 
 	janet_arity :: proc "c" (arity: i32, min: i32, max: i32) ---
 	janet_fixarity :: proc "c" (arity: i32, fix: i32) ---
@@ -183,10 +222,17 @@ foreign libjanet {
   janet_panicf         :: proc "c" (format: cstring, #c_vararg args: ..any) ---
 }
 
-// Re-implement the janet_ckeywordv macro cleanly in Odin:
-// In Janet's C API: #define janet_ckeywordv(s) janet_wrap_keyword(janet_csymbol(s)).
-janet_ckeywordv :: proc(str: cstring) -> Janet {
-	sym := janet_csymbol(str)
+// Janet helpers.
+janet_keyword :: proc(str: string) -> Janet {
+	cstr:= strings.clone_to_cstring(str)
+	defer delete(cstr)
+
+	sym := janet_symbol(cstr, i32(len(str)))
+	return janet_wrap_keyword(sym)
+}
+
+janet_ckeywordv :: proc(cstr: cstring) -> Janet {
+	sym := janet_csymbol(cstr)
 	return janet_wrap_keyword(sym)
 }
 
@@ -197,4 +243,115 @@ janet_cstringv :: proc(str: cstring) -> Janet {
 // Absolute setdyn by directly setting the value in env.
 janet_absolute_setdyn :: proc(env: ^JanetTable, key: cstring, ptr: rawptr) {
 		janet_table_put(env, janet_ckeywordv(key), janet_wrap_pointer(ptr))
+}
+
+// TODO: Move the helpers somewhere logical?
+// Table utility functions.
+janet_set_table_bool :: proc(tbl: ^JanetTable, key: string, val: bool) {
+	j_key := janet_keyword(key)
+	j_val := janet_wrap_boolean(val)
+
+	janet_table_put(tbl, j_key, j_val)
+}
+
+janet_set_table_i32 :: proc(tbl: ^JanetTable, key: string, val: i32) {
+	j_key := janet_keyword(key)
+	j_val := janet_wrap_integer(c.int(val))
+
+	janet_table_put(tbl, j_key, j_val)
+}
+
+janet_set_table_str :: proc(tbl: ^JanetTable, key: string, val: string) {
+		cstr:= strings.clone_to_cstring(val)
+		defer delete(cstr)
+
+		j_key := janet_keyword(key)
+		j_val := janet_wrap_string(janet_string(cstr, i32(len(val))))
+
+		janet_table_put(tbl, j_key, j_val)
+}
+
+janet_istype :: proc(x: Janet, type: JanetType ) -> bool {
+		// janet_checktype returns non zero integer when types match.
+		return janet_checktype(x, type) != 0
+}
+
+janet_value_to_string :: proc(val: Janet, allocator := context.allocator) -> (string, runtime.Allocator_Error) {
+	b := strings.builder_make(allocator)
+	defer if b.buf.allocator.procedure == nil {
+		strings.builder_destroy(&b)
+	}
+
+	switch janet_type(val) {
+	case .JANET_NIL:
+		return strings.clone("nil", allocator)
+	case .JANET_BOOLEAN:
+		s := janet_unwrap_boolean(val) != 0 ? "true" : "false"
+		return strings.clone(s, allocator)
+	case .JANET_NUMBER:
+		strings.write_f64(&b, janet_unwrap_number(val), 'g')
+		return strings.to_string(b), nil
+	case .JANET_STRING:
+		return strings.clone(string(janet_unwrap_string(val)), allocator)
+	case .JANET_SYMBOL:
+		strings.write_byte(&b, '\'')
+		strings.write_string(&b, string(janet_unwrap_symbol(val)))
+		return strings.to_string(b), nil
+	case .JANET_KEYWORD:
+		strings.write_byte(&b, ':')
+		strings.write_string(&b, string(janet_unwrap_keyword(val)))
+		return strings.to_string(b), nil
+	case .JANET_BUFFER:
+			/* FIXME: Make working.
+		buf := janet_unwrap_buffer(val)
+		if buf != nil && buf.data != nil && buf.count > 0 {
+			return strings.clone(string(buf.data[:buf.count]), allocator)
+		}
+			*/
+		return strings.clone("<buffer>", allocator)
+	case .JANET_ARRAY:
+		return strings.clone("<array>", allocator)
+	case .JANET_TUPLE:
+		return strings.clone("<tuple>", allocator)
+	case .JANET_TABLE:
+		return strings.clone("<table>", allocator)
+	case .JANET_STRUCT:
+		return strings.clone("<struct>", allocator)
+	case .JANET_FUNCTION:
+		return strings.clone("<function>", allocator)
+	case .JANET_CFUNCTION:
+		return strings.clone("<cfunction>", allocator)
+	case .JANET_FIBER:
+		return strings.clone("<fiber>", allocator)
+	case .JANET_POINTER:
+			/* FIXME: Make working.
+		strings.write_string(&b, "<pointer 0x")
+		strconv.write_uint(&b, uintptr(janet_unwrap_pointer(val)), 16)
+		strings.write_byte(&b, '>')
+*/
+		return strings.to_string(b), nil
+	case .JANET_ABSTRACT:
+		return strings.clone("<abstract>", allocator)
+	case:
+		return strings.clone("<unknown>", allocator)
+	}
+}
+
+panic_janet_fmt :: proc(prefix: string, val: Janet) {
+	err_buf: t.FixedText(512)
+
+	str, err := janet_value_to_string(val)
+	if err != nil {
+		log.errorf("Failed to convert Janet value to string (%v)!", err)
+		janet_panic("Faile to diagnose!")
+	}
+
+	written := fmt.bprintf(err_buf.buf[:], "%s: %s", prefix, str)
+	delete(str)
+	janet_panic(t.as_cstring(&err_buf))
+}
+
+janet_string_length :: proc(str: JanetString) -> i32 {
+		head := janet_string_head(str)
+		return head.length
 }

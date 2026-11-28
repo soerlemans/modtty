@@ -14,12 +14,12 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
-import u "../../ffi/sys_util"
+import sys_u "../../ffi/sys_util"
 import unix "../../ffi/unix"
 import vterm "../../ffi/vterm"
 
 import render "../../render"
-import t "../../types"
+import p "../preferences"
 
 READ_BUF_SIZE :: 4096
 
@@ -51,7 +51,8 @@ Terminal :: struct {
 	rows:           c.int,
 	cols:           c.int,
 
-	// Rendering & UI state updated by callbacks
+	// Rendering & UI state updated by callbacks.
+	// TODO: Move to separate struct.
 	dirty:          bool,
 	cursor_pos:     vterm.VTermPos,
 	cursor_visible: bool,
@@ -63,7 +64,7 @@ Terminal :: struct {
 	max_scrollback: int,
 }
 
-// vterm.VTerm -> PTY (Required): Sends keystrokes and terminal query responses back to shell.
+// Sends keystrokes and terminal query responses back to shell.
 on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	context = runtime.default_context()
 
@@ -73,7 +74,6 @@ on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	}
 }
 
-// Damage (Required): Tells you which rectangle of cells changed and needs redrawing.
 on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	// Simple approach: mark whole vt_screen dirty.
@@ -82,7 +82,6 @@ on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
 	return 1
 }
 
-// MoveRect (Optional): Optimization hint when a region scrolls (e.g. lines shift up).
 on_moverect :: proc "c" (dest: vterm.VTermRect, src: vterm.VTermRect, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	// Most GPU terminals just mark dirty and redraw the grid from vterm.VTermScreen,
@@ -91,7 +90,7 @@ on_moverect :: proc "c" (dest: vterm.VTermRect, src: vterm.VTermRect, user: rawp
 	return 1
 }
 
-// MoveCursor (Required for rendering cursor): Tracks cursor coordinates & visibility.
+// Tracks cursor coordinates & visibility.
 on_movecursor :: proc "c" (
 	pos: vterm.VTermPos,
 	oldpos: vterm.VTermPos,
@@ -99,13 +98,15 @@ on_movecursor :: proc "c" (
 	user: rawptr,
 ) -> c.int {
 	term := cast(^Terminal)user
+
 	term.cursor_pos = pos
 	term.cursor_visible = (visible != 0)
 	term.dirty = true
+
 	return 1
 }
 
-// SetTermProp (Recommended): Handles window title (OSC 0/2), cursor shape, altscreen, etc.
+// Handles window title (OSC 0/2), cursor shape, altscreen, etc.
 on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	#partial switch prop {
@@ -124,23 +125,23 @@ on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user:
 	return 1
 }
 
-// Bell (Optional): Triggered on '\a' (ASCII 0x07).
 on_bell :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	term.bell_rung = true // Trigger visual flash or audio chime
 	return 1
 }
 
-// Resize (Optional): Notifies you if an escape sequence (CSI 8 ; rows ; cols t) resized vterm.VTerm.
 on_resize :: proc "c" (rows: c.int, cols: c.int, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
+
 	term.rows = rows
 	term.cols = cols
 	term.dirty = true
+
 	return 1
 }
 
-// Scrollback Push (Required for scrollback): Saves a line that scrolled off the top.
+// Saves a line that scrolled off the top.
 on_sb_pushline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 
@@ -157,7 +158,7 @@ on_sb_pushline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: 
 	return 1
 }
 
-// Scrollback Pop (Required for scrollback): Restores a line when the window grows taller
+// Required for scrollback): Restores a line when the window grows taller
 on_sb_popline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	if len(term.scrollback) == 0 {
@@ -177,7 +178,7 @@ on_sb_popline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: r
 	return 1 // Tell libvterm a line was restored
 }
 
-// Scrollback Clear (Optional): Triggered by `clear` / `CSI 3 J`.
+// Clear terminal screen.
 on_sb_clear :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	context = runtime.default_context()
@@ -233,13 +234,13 @@ shell_process :: proc(ipc: ^IpcServer) {
 pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
 	// PTY setup.
 	pty_fd: posix.FD = -1
-	ws := u.winsize {
+	ws := sys_u.winsize {
 		ws_row    = u16(rows),
 		ws_col    = u16(cols),
 		ws_xpixel = 0,
 		ws_ypixel = 0,
 	}
-	pid := u.forkpty(&pty_fd, nil, nil, &ws)
+	pid := sys_u.forkpty(&pty_fd, nil, nil, &ws)
 	if pid < 0 {
 		libc.perror("Failed to open PTY")
 		os.exit(0)
@@ -306,8 +307,8 @@ terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
 	return term, .OK
 }
 
-resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^t.Preferences) {
-	available_h := win_h - pref.spacer_height
+resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
+	available_h := win_h - pref.modeline_height
 	cols := int(win_w / font_w)
 	rows := int(available_h / font_h)
 
@@ -415,13 +416,13 @@ poll_terminal :: proc(term: ^Terminal) -> PollStatus {
 }
 
 // Indexed colors are changeable by
-override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^t.Preferences) {
+override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	// Default background color is completely black RGB(0, 0, 0).
 	// So if that is the case we override it with our preferences set background color.
 	tag_idx := (vc.type & u8(vterm.VTermColorType.VTERM_COLOR_TYPE_MASK))
 	if tag_idx == u8(vterm.VTermColorType.VTERM_COLOR_INDEXED) {
-		if vc.indexed.idx < len(t.AnsiColors) {
-			ansi_idx := t.AnsiColors(vc.indexed.idx)
+		if vc.indexed.idx < len(p.AnsiColors) {
+			ansi_idx := p.AnsiColors(vc.indexed.idx)
 			color := &prefs.ansi_colors[ansi_idx]
 
 			// Change union from indexed color to RGB color.
@@ -435,7 +436,7 @@ override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^t.Preferences) {
 	}
 }
 
-override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^t.Preferences) {
+override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	// Default background color is completely black RGB(0, 0, 0).
 	// So if that is the case we override it with our preferences set background color.
 	tag_idx := (vc_bg.type & u8(vterm.VTermColorType.VTERM_COLOR_TYPE_MASK))
@@ -453,7 +454,7 @@ override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^t.Preferences) {
 render_terminal :: proc(
 	term: ^Terminal,
 	render_ctx: ^render.RenderContext,
-	prefs: ^t.Preferences,
+	prefs: ^p.Preferences,
 ) {
 	// Only redraw if there is new data.
 	// if term.dirty == false do return

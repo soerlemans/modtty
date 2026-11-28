@@ -7,6 +7,7 @@ import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:slice"
+import "core:sort"
 import "core:strings"
 import "core:sys/posix"
 
@@ -15,45 +16,54 @@ import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
 import r "../../render"
-import t "../../types"
+import p "../preferences"
+
+
+// TODO: Someday make the modeline asynchronous so it doesnt poll.
 
 Modeline :: struct {
-	callbacks: [dynamic]^j.JanetFunction,
+	callbacks: [dynamic]ModelineCell,
 }
 
 modeline_init :: proc() -> ^Modeline {
 	modeline := new(Modeline)
-	modeline.callbacks = make([dynamic]^j.JanetFunction, 0, 16)
+	modeline.callbacks = make([dynamic]ModelineCell, 0, 16)
 
 	return modeline
 }
 
-invoke_modeline_cb :: proc(fn: ^j.JanetFunction, env: ^j.JanetTable, last_exit: i32) -> string {
-	j_exit := j.janet_wrap_integer(last_exit)
-	args := [1]j.Janet{j_exit}
+invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
+	empty_str := strings.clone("")
 
-	fiber := j.janet_fiber(fn, 64, 1, &args[0])
+	j_props := j.janet_wrap_table(cell.props)
+	args := [1]j.Janet{j_props}
+
+	fiber := j.janet_fiber(cell.callback, 64, 1, &args[0])
 	if fiber == nil {
 		log.errorf("Failed to allocate Janet fiber for modeline callback!")
-		return ""
+		return empty_str
 	}
 	fiber.env = env
 
 	result: j.Janet
 	sig := j.janet_continue(fiber, j.janet_wrap_nil(), &result)
-	if sig != .JANET_SIGNAL_OK {
+
+	if sig == .JANET_SIGNAL_ERROR {
+		j.janet_stacktrace(fiber, result)
+		return empty_str
+	} else if sig != .JANET_SIGNAL_OK {
 		log.errorf("Modeline callback signaled error (%v): %v!", sig, result)
-		return ""
+		return empty_str
 	}
 
-	if j.janet_checktype(result, .JANET_STRING) != 0 {
+	if j.janet_istype(result, .JANET_STRING) {
 		raw_str := string(j.janet_unwrap_string(result))
-		return strings.clone(raw_str, context.temp_allocator)
+		return strings.clone(raw_str)
 	} else {
 		log.errorf("Unsupported return type for modeline callback: %v!", result)
 	}
 
-	return ""
+	return empty_str
 }
 
 render_modeline :: proc(
@@ -61,30 +71,49 @@ render_modeline :: proc(
 	win_h, win_w: f32,
 	env: ^j.JanetTable,
 	modeline: ^Modeline,
-	prefs: ^t.Preferences,
+	prefs: ^p.Preferences,
 ) {
 	// Diagnostic spacer bar.
-	spacer_rect := sdl.FRect{0, f32(win_h) - prefs.spacer_height, f32(win_w), prefs.spacer_height}
+	modeline_rect := sdl.FRect {
+		0,
+		f32(win_h) - prefs.modeline_height,
+		f32(win_w),
+		prefs.modeline_height,
+	}
 	sdl.SetRenderDrawColor(
 		ctx.renderer,
-		prefs.spacer_bg.r,
-		prefs.spacer_bg.g,
-		prefs.spacer_bg.b,
-		prefs.spacer_bg.a,
+		prefs.modeline_bg.r,
+		prefs.modeline_bg.g,
+		prefs.modeline_bg.b,
+		prefs.modeline_bg.a,
 	)
-	sdl.RenderFillRect(ctx.renderer, &spacer_rect)
+	sdl.RenderFillRect(ctx.renderer, &modeline_rect)
 
 	y := f32(win_h - 18) / f32(r.font_h)
 
 	b, err := strings.builder_make()
 	if err != nil {
-		// TODO:.....
+		log.errorf("Cant allocate strings builder.")
+		return
 	}
 	defer strings.builder_destroy(&b)
 
+	// Higher priority items should be on the left on the modeline.
+	slice.sort_by(modeline.callbacks[:], proc(l, r: ModelineCell) -> bool {
+		lhs := l
+		rhs := r
+		return cell_props_priority(&lhs) > cell_props_priority(&rhs)
+	})
+
 	sep := string("")
-	for cb in modeline.callbacks {
-		str := invoke_modeline_cb(cb, env, 0)
+	for &cell in modeline.callbacks {
+		str := invoke_modeline_cb(env, &cell)
+		defer delete(str)
+
+		if len(str) == 0 do continue
+		if cell_props_visibility(&cell) == false do continue
+
+		// TODO: Check interval_ms for if we have passed the update rate.
 
 		strings.write_string(&b, sep)
 		strings.write_string(&b, str)
@@ -92,9 +121,8 @@ render_modeline :: proc(
 		sep = string(" | ")
 	}
 
-
 	ml_text := strings.to_string(b)
-	r.render_string(ctx, ml_text, 1, y, prefs.spacer_fg)
+	r.render_string(ctx, ml_text, 1, y, prefs.modeline_fg)
 }
 
 modeline_free :: proc(modeline: ^Modeline) {

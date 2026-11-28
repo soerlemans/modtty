@@ -25,6 +25,8 @@ ipc_init :: proc(pid: int) -> ^IpcServer {
 	}
 
 	path_str := fmt.aprintf("%s/modtty-%d.sock", runtime_dir, pid)
+	defer delete(path_str)
+
 	srv.path = strings.clone_to_cstring(path_str)
 
 	// Open UNIX socket.

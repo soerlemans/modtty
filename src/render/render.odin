@@ -10,20 +10,25 @@ import "core:sys/posix"
 import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
+import p "../session/preferences"
 import t "../types"
 
 RenderContext :: struct {
-	renderer: ^sdl.Renderer,
-	font:     ^ttf.Font,
+	font:        ^ttf.Font,
+	renderer:    ^sdl.Renderer,
+	text_engine: ^ttf.TextEngine,
+	window:      ^sdl.Window,
 }
 
 render_text_string :: proc(ctx: ^RenderContext, text: string, x, y: f32, color: sdl.Color) {
-	c_text := strings.clone_to_cstring(text, context.temp_allocator)
+	c_text := strings.clone_to_cstring(text)
+	defer delete(c_text)
 
 	surface := ttf.RenderText_Blended(ctx.font, (^u8)(c_text), 0, color)
 	if surface == nil do return
 	defer sdl.DestroySurface(surface)
 
+	// TODO: Costly replace with text_engine usage.
 	texture := sdl.CreateTextureFromSurface(ctx.renderer, surface)
 	if texture == nil do return
 	defer sdl.DestroyTexture(texture)
@@ -43,4 +48,71 @@ render_string :: proc(ctx: ^RenderContext, text: string, col, row: f32, color: s
 	y := row * f32(font_h)
 
 	render_text_string(ctx, text, x, y, color)
+}
+
+render_ctx_init :: proc(win_w, win_h: i32, prefs: ^p.Preferences) -> ^RenderContext {
+	ok := false
+	ctx := new(RenderContext)
+
+	// SDL3 init.
+	if !sdl.Init({.VIDEO}) {
+		fmt.eprintln("Failed to initialize SDL3:", sdl.GetError())
+		return nil
+	}
+	defer if !ok {sdl.Quit()}
+
+	if !ttf.Init() {
+		fmt.eprintln("Failed to initialize TTF:", sdl.GetError())
+		return nil
+	}
+	defer if !ok {ttf.Quit()}
+
+	// Load font.
+	ctx.font = load_font(prefs)
+	defer if !ok {ttf.CloseFont(ctx.font)}
+
+	title_cstr := t.as_cstring(&prefs.title)
+	ctx.window = sdl.CreateWindow(title_cstr, win_w, win_h, {.RESIZABLE})
+	if ctx.window == nil {
+		fmt.eprintln("Failed to initialize TTF:", sdl.GetError())
+		return nil
+	}
+	defer if !ok {sdl.DestroyWindow(ctx.window)}
+
+	sti_ok := sdl.StartTextInput(ctx.window)
+	if !sti_ok {
+		fmt.eprintfln("SDL.StartTextInput: %s", sdl.GetError())
+		return nil
+	}
+	defer if !ok {_ = sdl.StopTextInput(ctx.window)}
+
+	// Create renderer for the window.
+	ctx.renderer = sdl.CreateRenderer(ctx.window, nil)
+	if ctx.renderer == nil {
+		fmt.eprintln("Failed to create SDL3 renderer:", sdl.GetError())
+		return nil}
+	defer if !ok {sdl.DestroyRenderer(ctx.renderer)}
+
+	// Create a text engine tied to your SDL renderer.
+	ctx.text_engine = ttf.CreateRendererTextEngine(ctx.renderer)
+	if ctx.text_engine == nil {
+		fmt.eprintln("Failed to create text engine:", sdl.GetError())
+		return nil
+	}
+	defer if !ok {ttf.DestroyRendererTextEngine(ctx.text_engine)}
+
+	ok = true
+	return ctx
+}
+
+render_ctx_destroy :: proc(ctx: ^RenderContext) {
+	ttf.DestroyRendererTextEngine(ctx.text_engine)
+	sdl.DestroyRenderer(ctx.renderer)
+
+	_ = sdl.StopTextInput(ctx.window)
+	sdl.DestroyWindow(ctx.window)
+	ttf.CloseFont(ctx.font)
+
+	ttf.Quit()
+	sdl.Quit()
 }

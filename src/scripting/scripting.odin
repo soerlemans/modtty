@@ -9,7 +9,6 @@ import j "../ffi/janet"
 
 import s "../session"
 import ml "../session/modeline"
-import t "../types"
 
 @(private)
 g_ctx: runtime.Context
@@ -32,7 +31,8 @@ eval_file :: proc(env: ^j.JanetTable, path: string, allocator := context.allocat
 	}
 
 	// `sourcePath` in Janet must be a null-terminated C string for error messages/stacktraces.
-	c_path := strings.clone_to_cstring(path, context.temp_allocator)
+	c_path := strings.clone_to_cstring(path)
+	defer delete(c_path)
 
 	out: j.Janet
 	status := j.janet_dobytes(env, raw_data(data), i32(len(data)), c_path, &out)
@@ -71,7 +71,7 @@ init_scripting :: proc(sesh: ^s.Session) -> ^j.JanetTable {
 	j.janet_absolute_setdyn(env, "preferences", rawptr(sesh.prefs))
 	j.janet_absolute_setdyn(env, "modeline-callbacks", rawptr(&sesh.modeline.callbacks))
 
-	register_cfuns(env)
+	register_cfun(env)
 
 	// TODO: Add reading from XDG_CONFIG_HOME.
 	// And on Debug just read local init.janet.
