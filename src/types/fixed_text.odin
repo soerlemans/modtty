@@ -14,23 +14,30 @@ FixedText :: struct($N: int) {
 	len: int,
 }
 
-set_text :: proc(t: ^FixedText($N), src: string) -> bool {
+set_text :: proc(ft: ^FixedText($N), src: string) -> bool {
 	max_bytes := N - 1
 	if len(src) > max_bytes {
+		log.errorf("String (%s) exceeds max_bytes (%d)", src, max_bytes)
 		return false
 	}
-	copied := copy(t.buf[:max_bytes], src)
-	t.buf[copied] = 0
-	t.len = copied
+
+	copied := copy(ft.buf[:max_bytes], src)
+	ft.buf[copied] = 0
+	ft.len = copied
 	return true
 }
 
-as_string :: proc(t: ^FixedText($N)) -> string {
-	return string(t.buf[:t.len])
+max_bytes :: proc(ft: ^FixedText($N)) -> int {
+	return N - 1
 }
 
-as_cstring :: proc(t: ^FixedText($N)) -> cstring {
-	n := min(t.len, N - 1)
-	t.buf[n] = 0
-	return cstring(&t.buf[0])
+as_string :: proc(ft: ^FixedText($N)) -> string {
+	return string(ft.buf[:ft.len])
+}
+
+as_cstring :: proc(ft: ^FixedText($N)) -> cstring {
+	n := min(ft.len, N - 1)
+	ft.buf[n] = 0
+
+	return cstring(&ft.buf[0])
 }

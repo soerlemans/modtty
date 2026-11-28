@@ -49,4 +49,3 @@ ccode_to_color :: proc(ccode: string) -> sdl.Color {
 
 	return color
 }
-

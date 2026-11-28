@@ -31,7 +31,8 @@ eval_file :: proc(env: ^j.JanetTable, path: string, allocator := context.allocat
 	}
 
 	// `sourcePath` in Janet must be a null-terminated C string for error messages/stacktraces.
-	c_path := strings.clone_to_cstring(path, context.temp_allocator)
+	c_path := strings.clone_to_cstring(path)
+	defer delete(c_path)
 
 	out: j.Janet
 	status := j.janet_dobytes(env, raw_data(data), i32(len(data)), c_path, &out)

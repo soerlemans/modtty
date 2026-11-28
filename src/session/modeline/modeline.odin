@@ -33,13 +33,15 @@ modeline_init :: proc() -> ^Modeline {
 }
 
 invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell) -> string {
+	empty_str := strings.clone("")
+
 	j_props := j.janet_wrap_table(cell.props)
 	args := [1]j.Janet{j_props}
 
 	fiber := j.janet_fiber(cell.callback, 64, 1, &args[0])
 	if fiber == nil {
 		log.errorf("Failed to allocate Janet fiber for modeline callback!")
-		return ""
+		return empty_str
 	}
 	fiber.env = env
 
@@ -48,20 +50,20 @@ invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell) -> string {
 
 	if sig == .JANET_SIGNAL_ERROR {
 		j.janet_stacktrace(fiber, result)
-		return ""
+		return empty_str
 	} else if sig != .JANET_SIGNAL_OK {
 		log.errorf("Modeline callback signaled error (%v): %v!", sig, result)
-		return ""
+		return empty_str
 	}
 
 	if j.janet_istype(result, .JANET_STRING) {
 		raw_str := string(j.janet_unwrap_string(result))
-		return strings.clone(raw_str, context.temp_allocator)
+		return strings.clone(raw_str)
 	} else {
 		log.errorf("Unsupported return type for modeline callback: %v!", result)
 	}
 
-	return ""
+	return empty_str
 }
 
 render_modeline :: proc(
@@ -72,7 +74,12 @@ render_modeline :: proc(
 	prefs: ^p.Preferences,
 ) {
 	// Diagnostic spacer bar.
-	modeline_rect := sdl.FRect{0, f32(win_h) - prefs.modeline_height, f32(win_w), prefs.modeline_height}
+	modeline_rect := sdl.FRect {
+		0,
+		f32(win_h) - prefs.modeline_height,
+		f32(win_w),
+		prefs.modeline_height,
+	}
 	sdl.SetRenderDrawColor(
 		ctx.renderer,
 		prefs.modeline_bg.r,
@@ -99,6 +106,8 @@ render_modeline :: proc(
 	sep := string("")
 	for cell in modeline.callbacks {
 		str := invoke_modeline_cb(env, cell)
+		defer delete(str)
+
 		if len(str) == 0 {
 			continue
 		}

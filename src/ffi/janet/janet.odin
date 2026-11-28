@@ -343,7 +343,9 @@ panic_janet_fmt :: proc(prefix: string, val: Janet) {
 	defer delete(str)
 
 	msg := fmt.aprintf("%s: %s", prefix, str)
-	c_msg := strings.clone_to_cstring(msg, context.temp_allocator)
+	c_msg := strings.clone_to_cstring(msg)
+	defer delete(c_msg)
+
 	janet_panic(c_msg)
 }
 

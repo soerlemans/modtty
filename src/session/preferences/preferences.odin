@@ -11,8 +11,8 @@ import "core:sys/posix"
 
 import sdl "vendor:sdl3"
 
-import u "../../util"
 import t "../../types"
+import u "../../util"
 
 // TODO: Deduplicate from render package.
 FONT_SYSTEM_DEFAULT :: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
@@ -21,6 +21,9 @@ MODELINE_HEIGHT :: 24.0
 
 TITLE_MAX :: 128
 FONT_PATH_MAX :: 512
+
+Title :: t.FixedText(TITLE_MAX)
+FontPath :: t.FixedText(FONT_PATH_MAX)
 
 AnsiColors :: enum u8 {
 	BLACK   = 0,
@@ -36,20 +39,16 @@ AnsiColors :: enum u8 {
 
 // Settable from Janet.
 Preferences :: struct {
-	title:         t.FixedText(TITLE_MAX),
-
-	font_size:     f32,
-	font_path:     t.FixedText(FONT_PATH_MAX),
-
-	fg_color:      sdl.Color,
-	bg_color:      sdl.Color,
-	accent_color:  sdl.Color,
-
+	title:           Title,
+	font_size:       f32,
+	font_path:       FontPath,
+	fg_color:        sdl.Color,
+	bg_color:        sdl.Color,
+	accent_color:    sdl.Color,
 	modeline_fg:     sdl.Color,
 	modeline_bg:     sdl.Color,
 	modeline_height: f32,
-
-	ansi_colors:   [AnsiColors]sdl.Color,
+	ansi_colors:     [AnsiColors]sdl.Color,
 }
 
 default_preferences :: proc() -> ^Preferences {
