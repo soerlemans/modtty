@@ -30,30 +30,30 @@ ModelineCellKind :: enum {
 }
 
 ModelineCell :: struct {
-	callback:   ^j.JanetFunction, // Callback returning string.
-	props:      ^j.JanetTable, // Property table to access and modify from callback.
+	callback: ^j.JanetFunction, // Callback returning string.
+	props:    ^j.JanetTable, // Property table to access and modify from callback.
 }
 
 Modeline :: struct {
 	callbacks: [dynamic]ModelineCell,
 }
 
-cell_props_priority :: proc(cell: ^ModelineCell) -> i32 {
+cell_props_priority :: proc(cell: ModelineCell) -> i32 {
 	key := j.janet_keyword(PROPS_PRIORITY)
 
 	val := j.janet_table_get(cell.props, key)
 	if !j.janet_istype(val, .JANET_NUMBER) {
-			return PROPS_DEFAULT_PRIORITY
+		return PROPS_DEFAULT_PRIORITY
 	}
 
 	num := i32(j.janet_unwrap_integer(val))
 	if num < 0 {
-			num = 0
+		num = 0
 	}
 	return num
 }
 
-cell_props_visibility :: proc(cell: ^ModelineCell) -> bool {
+cell_props_visibility :: proc(cell: ModelineCell) -> bool {
 	key := j.janet_keyword(PROPS_VISIBLE)
 
 	val := j.janet_table_get(cell.props, key)
@@ -65,18 +65,18 @@ cell_props_visibility :: proc(cell: ^ModelineCell) -> bool {
 	return j.janet_unwrap_boolean(val) != 0
 }
 
-cell_props_interval_ms :: proc(cell: ^ModelineCell) -> i32 {
+cell_props_interval_ms :: proc(cell: ModelineCell) -> i32 {
 	key := j.janet_keyword(PROPS_PRIORITY)
 
 	val := j.janet_table_get(cell.props, key)
-		if j.janet_istype(val, .JANET_NUMBER) {
-				return PROPS_DEFAULT_PRIORITY
-		}
+	if j.janet_istype(val, .JANET_NUMBER) {
+		return PROPS_DEFAULT_PRIORITY
+	}
 
-		num := i32(j.janet_unwrap_integer(val))
-		if num < 0 {
-				num = 0
-		}
+	num := i32(j.janet_unwrap_integer(val))
+	if num < 0 {
+		num = 0
+	}
 	return num
 }
 
@@ -143,7 +143,7 @@ render_modeline :: proc(
 	defer strings.builder_destroy(&b)
 
 	// Higher priority items should be on the left on the modeline.
-	slice.sort_by(modeline.callbacks[:], proc(lhs, rhs: ^ModelineCell) -> bool {
+	slice.sort_by(modeline.callbacks[:], proc(lhs, rhs: ModelineCell) -> bool {
 		return cell_props_priority(lhs) > cell_props_priority(rhs)
 	})
 

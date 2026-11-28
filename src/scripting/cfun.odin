@@ -58,21 +58,22 @@ cfun_register_modeline_cb :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	context = g_ctx
 	j.janet_arity(argc, 1, 2)
 
-	if j.janet_checktype(argv[0], .JANET_FUNCTION) != 0 {
-		j.janet_panic("First argument to register-modeline-cb must be a function.")
-	}
-
-	// Optional argument checking.
-	if (argc == 2) {
-		if j.janet_checktype(argv[1], .JANET_TABLE) != 0 {
-			j.janet_panic(
-				"Second optional argument to register-modeline-cb must be a janet table.",
-			)
-		}
+	if !j.janet_istype(argv[0], .JANET_FUNCTION) {
+		j.panic_janet_fmt("First argument must be a function", argv[0])
 	}
 
 	func := j.janet_unwrap_function(argv[0])
-	initial_props := j.janet_unwrap_table(argv[1])
+
+	// Optional argument checking.
+	initial_props: ^j.JanetTable
+	if (argc == 2) {
+		if !j.janet_istype(argv[1], .JANET_TABLE) {
+				j.panic_janet_fmt("Second optional argument must a janet table", argv[1])
+		}
+		initial_props = j.janet_unwrap_table(argv[1])
+	} else {
+			initial_props = j.janet_table(0)
+	}
 
 	// Pin so the objects wont be moved around.
 	j.janet_gcroot(j.janet_wrap_function(func))

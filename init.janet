@@ -23,11 +23,10 @@
 (set-font-size 15)
 
 # Modeline configuration.
-(register-modeline-cb 20 (fn [exit-code]
-													 (string "Hello from modeline")))
+(register-modeline-cb (fn [exit-code]
+													(string "Hello from modeline")))
 
-(register-modeline-cb 20 (fn [exit-code]
-													 (string "[" exit-code "]")))
+(register-modeline-cb (fn [exit-code]
+													(string "[" exit-code "]")))
 
-(register-modeline-cb 100 clock-cb)
-# (register-modeline-cb 40 weather-cb)
+(register-modeline-cb clock-cb)
