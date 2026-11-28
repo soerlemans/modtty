@@ -16,7 +16,10 @@ import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
 import r "../../render"
-import t "../../types"
+import p "../preferences"
+
+
+// TODO: Someday make the modeline asynchronous so it doesnt poll.
 
 Modeline :: struct {
 	callbacks: [dynamic]ModelineCell,
@@ -66,7 +69,7 @@ render_modeline :: proc(
 	win_h, win_w: f32,
 	env: ^j.JanetTable,
 	modeline: ^Modeline,
-	prefs: ^t.Preferences,
+	prefs: ^p.Preferences,
 ) {
 	// Diagnostic spacer bar.
 	spacer_rect := sdl.FRect{0, f32(win_h) - prefs.spacer_height, f32(win_w), prefs.spacer_height}

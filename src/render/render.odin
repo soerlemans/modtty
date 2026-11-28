@@ -10,8 +10,6 @@ import "core:sys/posix"
 import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
-import t "../types"
-
 RenderContext :: struct {
 	renderer: ^sdl.Renderer,
 	font:     ^ttf.Font,

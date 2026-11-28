@@ -14,12 +14,12 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
-import u "../../ffi/sys_util"
+import sys_u "../../ffi/sys_util"
 import unix "../../ffi/unix"
 import vterm "../../ffi/vterm"
 
 import render "../../render"
-import t "../../types"
+import p "../preferences"
 
 READ_BUF_SIZE :: 4096
 
@@ -233,13 +233,13 @@ shell_process :: proc(ipc: ^IpcServer) {
 pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
 	// PTY setup.
 	pty_fd: posix.FD = -1
-	ws := u.winsize {
+	ws := sys_u.winsize {
 		ws_row    = u16(rows),
 		ws_col    = u16(cols),
 		ws_xpixel = 0,
 		ws_ypixel = 0,
 	}
-	pid := u.forkpty(&pty_fd, nil, nil, &ws)
+	pid := sys_u.forkpty(&pty_fd, nil, nil, &ws)
 	if pid < 0 {
 		libc.perror("Failed to open PTY")
 		os.exit(0)
@@ -306,7 +306,7 @@ terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
 	return term, .OK
 }
 
-resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^t.Preferences) {
+resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
 	available_h := win_h - pref.spacer_height
 	cols := int(win_w / font_w)
 	rows := int(available_h / font_h)
@@ -415,13 +415,13 @@ poll_terminal :: proc(term: ^Terminal) -> PollStatus {
 }
 
 // Indexed colors are changeable by
-override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^t.Preferences) {
+override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	// Default background color is completely black RGB(0, 0, 0).
 	// So if that is the case we override it with our preferences set background color.
 	tag_idx := (vc.type & u8(vterm.VTermColorType.VTERM_COLOR_TYPE_MASK))
 	if tag_idx == u8(vterm.VTermColorType.VTERM_COLOR_INDEXED) {
-		if vc.indexed.idx < len(t.AnsiColors) {
-			ansi_idx := t.AnsiColors(vc.indexed.idx)
+		if vc.indexed.idx < len(p.AnsiColors) {
+			ansi_idx := p.AnsiColors(vc.indexed.idx)
 			color := &prefs.ansi_colors[ansi_idx]
 
 			// Change union from indexed color to RGB color.
@@ -435,7 +435,7 @@ override_indexed_color :: proc(vc: ^vterm.VTermColor, prefs: ^t.Preferences) {
 	}
 }
 
-override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^t.Preferences) {
+override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	// Default background color is completely black RGB(0, 0, 0).
 	// So if that is the case we override it with our preferences set background color.
 	tag_idx := (vc_bg.type & u8(vterm.VTermColorType.VTERM_COLOR_TYPE_MASK))
@@ -453,7 +453,7 @@ override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^t.Preferences) {
 render_terminal :: proc(
 	term: ^Terminal,
 	render_ctx: ^render.RenderContext,
-	prefs: ^t.Preferences,
+	prefs: ^p.Preferences,
 ) {
 	// Only redraw if there is new data.
 	// if term.dirty == false do return

@@ -9,7 +9,7 @@ import rl "vendor:raylib"
 import sdl3 "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
-import t "../types"
+import p "../session/preferences"
 
 // Debian system default
 FONT_W :: 8
@@ -31,7 +31,7 @@ get_mono_cell_size :: proc(font: ^ttf.Font) -> (cell_w: f32, cell_h: f32) {
 }
 
 // TODO: For now always assume system font.
-load_font :: proc(prefs: ^t.Preferences) -> ^ttf.Font {
+load_font :: proc(prefs: ^p.Preferences) -> ^ttf.Font {
 	font := ttf.OpenFont(prefs.font_path, f32(prefs.font_size))
 	if font == nil {
 		log.error("Could not load font: %s (%s)", prefs.font_path, sdl3.GetError())

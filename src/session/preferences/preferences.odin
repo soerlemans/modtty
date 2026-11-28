@@ -1,4 +1,4 @@
-package types
+package preferences
 
 import "core:c"
 import "core:c/libc"

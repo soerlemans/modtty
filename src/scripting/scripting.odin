@@ -9,7 +9,6 @@ import j "../ffi/janet"
 
 import s "../session"
 import ml "../session/modeline"
-import t "../types"
 
 @(private)
 g_ctx: runtime.Context

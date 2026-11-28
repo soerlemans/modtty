@@ -1,23 +1,6 @@
 package modeline
 
-import "base:runtime"
-import "core:c"
-import "core:c/libc"
-import "core:fmt"
-import "core:log"
-import "core:os"
-import "core:slice"
-import "core:sort"
-import "core:strings"
-import "core:sys/posix"
-
-import sdl "vendor:sdl3"
-import ttf "vendor:sdl3/ttf"
-
 import j "../../ffi/janet"
-import r "../../render"
-import t "../../types"
-
 
 PROPS_PRIORITY :: "priority"
 PROPS_VISIBLE :: "visible"

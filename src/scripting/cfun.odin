@@ -8,10 +8,10 @@ import "core:log"
 import j "../ffi/janet"
 
 import ml "../session/modeline"
-import t "../types"
+import p "../session/preferences"
 
 // Obtain preferences pointer from dynamic binding.
-obtain_preferences :: proc() -> ^t.Preferences {
+obtain_preferences :: proc() -> ^p.Preferences {
 	val := j.janet_dyn("preferences")
 
 	if j.janet_checktype(val, .JANET_POINTER) == 0 {
@@ -19,7 +19,7 @@ obtain_preferences :: proc() -> ^t.Preferences {
 		fmt.eprintf("Janet value type: %v\n", typ)
 		j.janet_panic("missing :preferences pointer in Janet dynamic bindings!")
 	}
-	return (^t.Preferences)(j.janet_unwrap_pointer(val))
+	return (^p.Preferences)(j.janet_unwrap_pointer(val))
 }
 
 obtain_modeline :: proc() -> ^ml.Modeline {

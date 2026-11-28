@@ -12,7 +12,6 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "ffi/janet"
-import u "ffi/sys_util"
 import vterm "ffi/vterm"
 import scr "scripting"
 
@@ -20,7 +19,7 @@ import render "render"
 import s "session"
 import ml "session/modeline"
 import tty "session/tty"
-import t "types"
+import p "session/preferences"
 
 FpsContext :: struct {
 	fps:         f32,
@@ -62,7 +61,7 @@ main :: proc() {
 	sesh: s.Session
 
 	// Set preferences to defaults.
-	sesh.prefs = t.default_preferences()
+	sesh.prefs = p.default_preferences()
 	defer free(sesh.prefs)
 
 	// Initialize modeline.
