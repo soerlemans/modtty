@@ -28,9 +28,10 @@ if ((! ${+functions[_modtty_preexec]})); then
 
 	function _modtty_precmd {
 		local exit_code=$?
-		local cwd_esc
+		local cmd_esc cwd_esc
+		cmd_esc="$(_json_escape "$_modtty_last_cmd")"
 		cwd_esc="$(_json_escape "$PWD")"
-		_modtty_send_json "{\"event\":\"precmd\",\"code\":$exit_code,\"cwd\":\"$cwd_esc\"}"
+		_modtty_send_json "{\"event\":\"precmd\",\"code\":$exit_code,\"cmd\":\"$cmd_esc\",\"cwd\":\"$cwd_esc\"}"
 	}
 
 	add-zsh-hook preexec _modtty_preexec

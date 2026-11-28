@@ -218,6 +218,7 @@ main :: proc() {
 
 		cmd_buf: tty.IpcFixedBuf
 		cwd_buf: tty.IpcFixedBuf
+		log.infof("Calling.")
 		if tty.ipc_recv_msg(sesh.term.ipc_server, &cmd_buf, &cwd_buf) {
 			log.infof("IPC CWD: %v, CMD %v", t.as_string(&cwd_buf), t.as_string(&cmd_buf))
 		}

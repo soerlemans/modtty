@@ -13,7 +13,7 @@ import "core:sys/posix"
 
 import t "../../types"
 
-IpcFixedBuf :: ^t.FixedText(512)
+IpcFixedBuf :: t.FixedText(512)
 
 IpcServer :: struct {
 	fd:   posix.FD,
@@ -90,6 +90,7 @@ ipc_recv_msg :: proc(server: ^IpcServer, cwd_buf: ^IpcFixedBuf, cmd_buf: ^IpcFix
 
 		msg: IpcMsg
 		if json.unmarshal(raw_packet[:n], &msg, allocator = context.temp_allocator) != nil {
+				log.infof("unmarshall fail %v", n)
 			continue
 		}
 
