@@ -25,6 +25,7 @@
 
 # Set font size.
 (set-font-size 15)
+(set-font-path "/usr/local/share/fonts/iosevka/Iosevka-Regular.ttf")
 
 # Modeline configuration.
 (register-modeline-cb (fn [_]

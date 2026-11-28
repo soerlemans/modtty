@@ -12,11 +12,15 @@ import "core:sys/posix"
 import sdl "vendor:sdl3"
 
 import u "../../util"
+import t "../../types"
 
 // TODO: Deduplicate from render package.
 FONT_SYSTEM_DEFAULT :: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 FONT_SIZE :: 15.0
 MODELINE_HEIGHT :: 24.0
+
+TITLE_MAX :: 128
+FONT_PATH_MAX :: 512
 
 AnsiColors :: enum u8 {
 	BLACK   = 0,
@@ -29,11 +33,14 @@ AnsiColors :: enum u8 {
 	WHITE   = 7,
 }
 
+
 // Settable from Janet.
 Preferences :: struct {
-	title:         cstring,
+	title:         t.FixedText(TITLE_MAX),
+
 	font_size:     f32,
-	font_path:     cstring,
+	font_path:     t.FixedText(FONT_PATH_MAX),
+
 	fg_color:      sdl.Color,
 	bg_color:      sdl.Color,
 	accent_color:  sdl.Color,
@@ -48,16 +55,17 @@ Preferences :: struct {
 default_preferences :: proc() -> ^Preferences {
 	prefs := new(Preferences)
 
-	prefs.title = "ModTTY - Default"
+	t.set_text(&prefs.title, "ModTTY")
+
 	prefs.font_size = FONT_SIZE
-	prefs.font_path = FONT_SYSTEM_DEFAULT
+	t.set_text(&prefs.font_path, FONT_SYSTEM_DEFAULT)
 
 	prefs.fg_color = u.ccode_to_color("#EBDBB2")
 	prefs.bg_color = u.ccode_to_color("#32302F")
 
 	prefs.modeline_fg = u.ccode_to_color("#A89984")
 	prefs.modeline_bg = u.ccode_to_color("#3C3836")
-		prefs.modeline_height = MODELINE_HEIGHT
+	prefs.modeline_height = MODELINE_HEIGHT
 
 	prefs.accent_color = u.ccode_to_color("#83A598")
 

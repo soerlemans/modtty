@@ -108,8 +108,14 @@ JanetBuffer :: struct {
     count: i32,
     capacity: i32,
     data: ^u8,
-};
+}
 
+JanetStringHead  :: struct {
+    gc : JanetGCObject,
+    length, i32,
+    hash: i32,
+    data: ^u8,
+}
 
 JanetFiber :: struct {
 		gc: JanetGCObject, // GC Object stuff.
@@ -140,7 +146,10 @@ foreign libjanet {
 	janet_mcall :: proc(name: cstring, argn: i32, argv: ^Janet) -> Janet ---
 	janet_stacktrace :: proc(fiber: ^JanetFiber, err: Janet) -> Janet ---
 
-		// Typing:
+	// String functions:
+	janet_string_head ::proc(s: JanetString) -> ^JanetStringHead  ---
+
+	// Typing:
 	janet_type :: proc "c" (x: Janet) -> JanetType ---
 	janet_checktype :: proc "c" (x: Janet, type: JanetType ) -> c.int ---
 	janet_truthy :: proc "c" (x: Janet) -> c.int ---
@@ -336,4 +345,9 @@ panic_janet_fmt :: proc(prefix: string, val: Janet) {
 	msg := fmt.aprintf("%s: %s", prefix, str)
 	c_msg := strings.clone_to_cstring(msg, context.temp_allocator)
 	janet_panic(c_msg)
+}
+
+janet_string_length :: proc(str: JanetString) -> i32 {
+		head := janet_string_head(str)
+		return head.length
 }

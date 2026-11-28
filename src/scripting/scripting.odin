@@ -70,7 +70,7 @@ init_scripting :: proc(sesh: ^s.Session) -> ^j.JanetTable {
 	j.janet_absolute_setdyn(env, "preferences", rawptr(sesh.prefs))
 	j.janet_absolute_setdyn(env, "modeline-callbacks", rawptr(&sesh.modeline.callbacks))
 
-	register_cfuns(env)
+	register_cfun(env)
 
 	// TODO: Add reading from XDG_CONFIG_HOME.
 	// And on Debug just read local init.janet.

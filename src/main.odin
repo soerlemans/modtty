@@ -20,6 +20,7 @@ import s "session"
 import ml "session/modeline"
 import tty "session/tty"
 import p "session/preferences"
+import t "types"
 
 FpsContext :: struct {
 	fps:         f32,
@@ -104,7 +105,8 @@ main :: proc() {
 	font := render.load_font(sesh.prefs)
 	defer ttf.CloseFont(font)
 
-	window := sdl.CreateWindow(sesh.prefs.title, win_w, win_h, {.RESIZABLE})
+	title_cstr := t.as_cstring(&sesh.prefs.title)
+	window := sdl.CreateWindow(title_cstr, win_w, win_h, {.RESIZABLE})
 	if window == nil do return
 	defer sdl.DestroyWindow(window)
 
