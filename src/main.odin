@@ -145,12 +145,12 @@ main :: proc() {
 
 	// Initialize modeline.
 	sesh.modeline = ml.modeline_init()
-	defer ml.modeline_free(sesh.modeline)
+	defer ml.modeline_destroy(sesh.modeline)
 
 	// For now we pick 800x600 as default size.
 	win_w := i32(800)
 	win_h := i32(600)
-	log.debugf("WinDim: %dx%d", win_w, win_h)
+	log.debugf("Window dimensions: %dx%d", win_w, win_h)
 
 	// Libvterm setup
 	cols, rows: i32 = 80, 24 // Defaults.
@@ -160,7 +160,7 @@ main :: proc() {
 		fmt.println("Failed to init Terminal!")
 		return
 	}
-	defer tty.terminal_free(sesh.term)
+	defer tty.terminal_destroy(sesh.term)
 
 	// Initialize scripting backend.
 	sesh.env = scr.init_scripting(&sesh)
@@ -218,9 +218,9 @@ main :: proc() {
 
 		cmd_buf: tty.IpcFixedBuf
 		cwd_buf: tty.IpcFixedBuf
-		log.infof("Calling.")
 		if tty.ipc_recv_msg(sesh.term.ipc_server, &cmd_buf, &cwd_buf) {
 			log.infof("IPC CWD: %v, CMD %v", t.as_string(&cwd_buf), t.as_string(&cmd_buf))
+			// TODO: Use the CMD or PWD...
 		}
 
 		sdl.SetRenderDrawColor(
@@ -254,5 +254,6 @@ main :: proc() {
 		}
 
 		sdl.RenderPresent(sesh.render_ctx.renderer)
+		free_all(context.temp_allocator) // Clear all temp allocations.
 	}
 }

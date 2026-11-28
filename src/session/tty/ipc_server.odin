@@ -27,6 +27,13 @@ IpcMsg :: struct {
 	cwd:   string,
 }
 
+log_sock_err :: proc(prefix: string) {
+	err := posix.errno()
+	if err != .EAGAIN && err != .EWOULDBLOCK {
+			log.errorf("%s: (%s)", prefix, libc.strerror(i32(err)))
+	}
+}
+
 // Sets up the unix socket for shell integration.
 ipc_init :: proc(pid: int) -> ^IpcServer {
 	srv := new(IpcServer)
@@ -41,7 +48,6 @@ ipc_init :: proc(pid: int) -> ^IpcServer {
 
 	srv.path = strings.clone_to_cstring(path_str)
 
-	// Open UNIX socket.
 	fd := posix.socket(.UNIX, .STREAM, {})
 	if fd == -1 {
 		free(srv)
@@ -78,19 +84,36 @@ ipc_init :: proc(pid: int) -> ^IpcServer {
 	return srv
 }
 
-ipc_recv_msg :: proc(server: ^IpcServer, cwd_buf: ^IpcFixedBuf, cmd_buf: ^IpcFixedBuf) -> bool {
-	if server == nil || server.fd < 0 do return false
+ipc_recv_msg :: proc(
+	ipc_server: ^IpcServer,
+	cwd_buf: ^IpcFixedBuf,
+	cmd_buf: ^IpcFixedBuf,
+) -> bool {
+	if ipc_server == nil || ipc_server.fd < 0 do return false
 
 	raw_packet: [512]u8
 	updated := false
 
 	for {
-		n := posix.recvfrom(server.fd, &raw_packet[0], len(raw_packet), {}, nil, nil)
-		if n <= 0 do break
+		// Everytime we need to accept the connection as we use a single netcat command.
+		client_fd := posix.accept(ipc_server.fd, nil, nil)
+		if client_fd < 0 {
+			log_sock_err("accept")
+			break
+		}
+		// We accept a maximum number of 8 concurrent connections so we need to cleanup.
+		defer posix.close(client_fd)
+
+		n := posix.recvfrom(client_fd, &raw_packet[0], len(raw_packet), {}, nil, nil)
+		if n <= 0 {
+			log_sock_err("recvfrom")
+			break
+		}
+		if n == 0 do break
 
 		msg: IpcMsg
 		if json.unmarshal(raw_packet[:n], &msg, allocator = context.temp_allocator) != nil {
-				log.infof("unmarshall fail %v", n)
+			log.infof("unmarshall fail %v", n)
 			continue
 		}
 
@@ -109,7 +132,7 @@ ipc_recv_msg :: proc(server: ^IpcServer, cwd_buf: ^IpcFixedBuf, cmd_buf: ^IpcFix
 }
 
 
-ipc_free :: proc(srv: ^IpcServer) {
+ipc_destroy :: proc(srv: ^IpcServer) {
 	if srv != nil {
 		if srv.fd != -1 {
 			posix.close(srv.fd)

@@ -137,7 +137,7 @@ render_modeline :: proc(
 	r.render_string(ctx, ml_text, 1, y, prefs.modeline_fg)
 }
 
-modeline_free :: proc(modeline: ^Modeline) {
+modeline_destroy :: proc(modeline: ^Modeline) {
 	if modeline != nil {
 		delete(modeline.callbacks)
 	}

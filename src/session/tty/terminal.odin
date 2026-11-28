@@ -512,7 +512,7 @@ render_terminal :: proc(
 	}
 }
 
-terminal_free :: proc(term: ^Terminal) {
+terminal_destroy :: proc(term: ^Terminal) {
 	if term == nil do return
 
 	if term.vt != nil {
@@ -527,7 +527,7 @@ terminal_free :: proc(term: ^Terminal) {
 		posix.close(term.pty_fd)
 	}
 
-	ipc_free(term.ipc_server)
+	ipc_destroy(term.ipc_server)
 
 	free(term)
 }
