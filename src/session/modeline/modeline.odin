@@ -28,13 +28,6 @@ Modeline :: struct {
 	callbacks: [dynamic]ModelineCell,
 }
 
-modeline_init :: proc() -> ^Modeline {
-	modeline := new(Modeline)
-	modeline.callbacks = make([dynamic]ModelineCell, 0, 16)
-
-	return modeline
-}
-
 invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
 	empty_str := strings.clone("")
 
@@ -135,6 +128,13 @@ render_modeline :: proc(
 
 	ml_text := strings.to_string(b)
 	r.render_string(ctx, ml_text, 1, y, prefs.modeline_fg)
+}
+
+modeline_init :: proc() -> ^Modeline {
+	modeline := new(Modeline)
+	modeline.callbacks = make([dynamic]ModelineCell, 0, 16)
+
+	return modeline
 }
 
 modeline_destroy :: proc(modeline: ^Modeline) {

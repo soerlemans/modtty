@@ -45,7 +45,7 @@ Terminal :: struct {
 	vt_state:       ^vterm.VTermState,
 	vt_screen:      ^vterm.VTermScreen,
 	pty_fd:         posix.FD,
-	ipc_server:     ^IpcServer,
+		ipc_server:     ^IpcServer, // TODO: Move to be a part of Session.
 	read_buf:       [READ_BUF_SIZE]u8,
 	poll_fds:       [1]posix.pollfd,
 	rows:           c.int,
@@ -260,53 +260,6 @@ pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
 	return pty_fd
 }
 
-terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
-	term := new(Terminal)
-
-	// IPC setup.
-	ipc := ipc_init(os.get_pid())
-	if ipc == nil {
-		free(term)
-		log.error("Shell IPC setup failed")
-		os.exit(1)
-	}
-
-	// PTY setup.
-	pfd := pty_init(rows, cols, ipc)
-	if pfd < 0 {
-		free(term)
-		log.errorf("Failed to init PTY: %d", pfd)
-		os.exit(1)
-	}
-
-	// Init members.
-	term.pty_fd = pfd
-	term.ipc_server = ipc
-	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
-	term.rows = rows
-	term.cols = cols
-	term.max_scrollback = 10000
-
-
-	term.vt = vterm.vterm_new(rows, cols)
-	if term.vt == nil do return nil, .FAIL
-
-	vterm.vterm_set_utf8(term.vt, 1)
-
-	// Make callbacks reregister due to UTF-8 encoding change.
-	term.vt_state = vterm.vterm_obtain_state(term.vt)
-	vterm.vterm_state_reset(term.vt_state, 1)
-
-	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
-	vterm.vterm_screen_reset(term.vt_screen, 1)
-
-	// Set callbacks.
-	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
-	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
-
-	return term, .OK
-}
-
 resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
 	available_h := win_h - pref.modeline_height
 	cols := int(win_w / font_w)
@@ -511,6 +464,55 @@ render_terminal :: proc(
 		draw_cursor(renderer, cx, cy, CELL_W, CELL_H)
 	}
 }
+
+terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
+	term := new(Terminal)
+
+	// TODO: Have IPC setup be part of Session struct.
+	// IPC setup.
+	ipc := ipc_init(os.get_pid())
+	if ipc == nil {
+		free(term)
+		log.error("Shell IPC setup failed")
+		os.exit(1)
+	}
+
+	// PTY setup.
+	pfd := pty_init(rows, cols, ipc)
+	if pfd < 0 {
+		free(term)
+		log.errorf("Failed to init PTY: %d", pfd)
+		os.exit(1)
+	}
+
+	// Init members.
+	term.pty_fd = pfd
+	term.ipc_server = ipc
+	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
+	term.rows = rows
+	term.cols = cols
+	term.max_scrollback = 10000
+
+
+	term.vt = vterm.vterm_new(rows, cols)
+	if term.vt == nil do return nil, .FAIL
+
+	vterm.vterm_set_utf8(term.vt, 1)
+
+	// Make callbacks reregister due to UTF-8 encoding change.
+	term.vt_state = vterm.vterm_obtain_state(term.vt)
+	vterm.vterm_state_reset(term.vt_state, 1)
+
+	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
+	vterm.vterm_screen_reset(term.vt_screen, 1)
+
+	// Set callbacks.
+	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
+	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
+
+	return term, .OK
+}
+
 
 terminal_destroy :: proc(term: ^Terminal) {
 	if term == nil do return

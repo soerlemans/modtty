@@ -108,8 +108,7 @@ ipc_recv_msg :: proc(
 		if n <= 0 {
 			log_sock_err("recvfrom")
 			break
-		}
-		if n == 0 do break
+		} else if n == 0 do break
 
 		msg: IpcMsg
 		if json.unmarshal(raw_packet[:n], &msg, allocator = context.temp_allocator) != nil {

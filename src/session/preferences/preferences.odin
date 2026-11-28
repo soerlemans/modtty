@@ -51,7 +51,7 @@ Preferences :: struct {
 	ansi_colors:     [AnsiColors]sdl.Color,
 }
 
-default_preferences :: proc() -> ^Preferences {
+preferences_init :: proc() -> ^Preferences {
 	prefs := new(Preferences)
 
 	t.set_text(&prefs.title, "ModTTY")

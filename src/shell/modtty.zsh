@@ -16,7 +16,6 @@ if ((! ${+functions[_modtty_preexec]})); then
 	function _modtty_send_json {
 		[[ -n "$MODTTY_SOCKET" && -S "$MODTTY_SOCKET" ]] || return 0
 		local payload="$1"
-		echo "$1"
 		printf '%s\n' "$payload" | nc -U -w 0 "$MODTTY_SOCKET" 2>/dev/null || true
 	}
 

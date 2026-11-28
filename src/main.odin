@@ -23,6 +23,11 @@ import tty "session/tty"
 import t "types"
 import u "util"
 
+// TODO: mainly need to cleanup some of the rendering stuff cause it looks unkept.
+// Also just in general I need to think more cleanly about overal arch.
+// And how to keep everything performant as the whole design is kind of bolted on.
+// As PTY's are absolutely ancient.
+
 FpsContext :: struct {
 	fps:         f32,
 	fps_color:   sdl.Color,
@@ -139,8 +144,8 @@ main :: proc() {
 	// TODO: Move session init and destruction into a single place.
 	sesh: s.Session
 
-	// Set preferences to defaults.
-	sesh.prefs = p.default_preferences()
+	// Sets preferences to gruvbox default.
+	sesh.prefs = p.preferences_init()
 	defer free(sesh.prefs)
 
 	// Initialize modeline.
@@ -216,6 +221,7 @@ main :: proc() {
 			}
 		}
 
+		// TODO: Figure out how to pass this stuff to the modeline.
 		cmd_buf: tty.IpcFixedBuf
 		cwd_buf: tty.IpcFixedBuf
 		if tty.ipc_recv_msg(sesh.term.ipc_server, &cmd_buf, &cwd_buf) {
@@ -223,14 +229,7 @@ main :: proc() {
 			// TODO: Use the CMD or PWD...
 		}
 
-		sdl.SetRenderDrawColor(
-			sesh.render_ctx.renderer,
-			sesh.prefs.bg_color.r,
-			sesh.prefs.bg_color.g,
-			sesh.prefs.bg_color.b,
-			sesh.prefs.bg_color.a,
-		)
-		sdl.RenderClear(sesh.render_ctx.renderer)
+		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)
 		ml.render_modeline(
