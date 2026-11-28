@@ -346,7 +346,7 @@ panic_janet_fmt :: proc(prefix: string, val: Janet) {
 		janet_panic("Faile to diagnose!")
 	}
 
-	written := fmt.bprintf(err_buf.buf[:], "%s: %s", prefix, str)
+	written := fmt.bprintf(err_buf.data[:], "%s: %s", prefix, str)
 	delete(str)
 	janet_panic(t.as_cstring(&err_buf))
 }

@@ -10,8 +10,8 @@ import "core:strings"
 import "core:sys/posix"
 
 FixedText :: struct($N: int) {
-	buf: [N]u8,
-	len: int,
+	data: [N]u8,
+	len:  int,
 }
 
 set_text :: proc(ft: ^FixedText($N), src: string) -> bool {
@@ -21,8 +21,8 @@ set_text :: proc(ft: ^FixedText($N), src: string) -> bool {
 		return false
 	}
 
-	copied := copy(ft.buf[:max_bytes], src)
-	ft.buf[copied] = 0
+	copied := copy(ft.data[:max_bytes], src)
+	ft.data[copied] = 0
 	ft.len = copied
 	return true
 }
@@ -31,13 +31,24 @@ max_bytes :: proc(ft: ^FixedText($N)) -> int {
 	return N - 1
 }
 
+copy_to_buf :: proc(buf: []u8, src: string) -> string {
+	if len(buf) == 0 {
+		return ""
+	}
+	max_len := len(buf) - 1
+	n := min(len(src), max_len)
+	copy(buf[:n], src[:n])
+	buf[n] = 0
+	return string(buf[:n])
+}
+
 as_string :: proc(ft: ^FixedText($N)) -> string {
-	return string(ft.buf[:ft.len])
+	return string(ft.data[:ft.len])
 }
 
 as_cstring :: proc(ft: ^FixedText($N)) -> cstring {
 	n := min(ft.len, N - 1)
-	ft.buf[n] = 0
+	ft.data[n] = 0
 
-	return cstring(&ft.buf[0])
+	return cstring(&ft.data[0])
 }

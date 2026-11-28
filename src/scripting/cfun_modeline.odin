@@ -54,8 +54,7 @@ cfun_register_modeline_cb :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 
 	modeline := obtain_modeline()
 
-	cell := ml.ModelineCell{func, initial_props}
-
+	cell := ml.ModelineCell{0, ml.CachedText{}, func, initial_props}
 	append(&modeline.callbacks, cell)
 
 	return j.janet_wrap_nil()

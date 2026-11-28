@@ -16,6 +16,9 @@ import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
 import r "../../render"
+import t "../../types"
+import u "../../util"
+
 import p "../preferences"
 
 
@@ -106,9 +109,18 @@ render_modeline :: proc(
 	})
 
 	sep := string("")
+	now := u.timestamp_ms()
 	for &cell in modeline.callbacks {
-		str := invoke_modeline_cb(env, &cell)
-		defer delete(str)
+		interval_ms := u.Timestamp(cell_props_interval_ms(&cell))
+		treshold := cell.last_invoke + interval_ms
+		if now > treshold {
+			copy_str := invoke_modeline_cb(env, &cell)
+			defer delete(copy_str)
+
+			cell.last_invoke = u.timestamp_ms()
+			t.set_text(&cell.cached_text, copy_str)
+		}
+		str := t.as_string(&cell.cached_text)
 
 		if len(str) == 0 do continue
 		if cell_props_visibility(&cell) == false do continue
