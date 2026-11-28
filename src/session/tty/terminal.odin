@@ -97,11 +97,11 @@ on_movecursor :: proc "c" (
 	visible: c.int,
 	user: rawptr,
 ) -> c.int {
-		term := cast(^Terminal)user
+	term := cast(^Terminal)user
 
 	term.cursor_pos = pos
 	term.cursor_visible = (visible != 0)
-		term.dirty = true
+	term.dirty = true
 
 	return 1
 }
@@ -132,11 +132,11 @@ on_bell :: proc "c" (user: rawptr) -> c.int {
 }
 
 on_resize :: proc "c" (rows: c.int, cols: c.int, user: rawptr) -> c.int {
-		term := cast(^Terminal)user
+	term := cast(^Terminal)user
 
 	term.rows = rows
 	term.cols = cols
-		term.dirty = true
+	term.dirty = true
 
 	return 1
 }

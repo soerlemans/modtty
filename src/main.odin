@@ -51,6 +51,82 @@ is_modifier_key :: proc(key: sdl.Keycode) -> bool {
 	)
 }
 
+handle_keybind :: proc(sesh: ^s.Session, event: sdl.Event) {
+	// If only a modifier was pressed just ignore.
+	if is_modifier_key(event.key.key) do return
+
+	// TODO: Move to function.
+	kmod: vterm.VTermModifier = .NONE
+	is_ctrl := (event.key.mod & (sdl.KMOD_LCTRL | sdl.KMOD_RCTRL)) != {}
+	if is_ctrl {
+		kmod |= .CTRL
+	}
+
+	is_shift := (event.key.mod & (sdl.KMOD_LSHIFT | sdl.KMOD_RSHIFT)) != {}
+	if is_shift {
+		kmod |= .SHIFT
+	}
+
+	is_alt := (event.key.mod & (sdl.KMOD_LALT | sdl.KMOD_RALT)) != {}
+	if is_alt {
+		kmod |= .ALT
+	}
+
+	switch event.key.key {
+	// TODO: Clean up.
+	case sdl.K_RETURN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .ENTER, kmod)
+
+	case sdl.K_BACKSPACE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .BACKSPACE, kmod)
+
+	case sdl.K_TAB:
+		vterm.vterm_keyboard_key(sesh.term.vt, .TAB, kmod)
+
+	case sdl.K_ESCAPE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .ESCAPE, kmod)
+
+	case sdl.K_UP:
+		vterm.vterm_keyboard_key(sesh.term.vt, .UP, kmod)
+
+	case sdl.K_DOWN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .DOWN, kmod)
+
+	case sdl.K_LEFT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .LEFT, kmod)
+
+	case sdl.K_RIGHT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .RIGHT, kmod)
+
+	case sdl.K_INSERT:
+		vterm.vterm_keyboard_key(sesh.term.vt, .INS, kmod)
+
+	case sdl.K_DELETE:
+		vterm.vterm_keyboard_key(sesh.term.vt, .DEL, kmod)
+
+	case sdl.K_HOME:
+		vterm.vterm_keyboard_key(sesh.term.vt, .HOME, kmod)
+
+	case sdl.K_END:
+		vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
+
+	case sdl.K_PAGEUP:
+		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
+
+	case sdl.K_PAGEDOWN:
+		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
+
+	case:
+		// Ignore empty modifiers and if only a shift is present.
+		// As we have capitalization be handled by .TEXT_INPUT case.
+		if kmod != .NONE && (kmod & (.SHIFT)) == .NONE {
+			// SDL Keytypes map to ASCII table.
+			vterm.vterm_keyboard_unichar(sesh.term.vt, u32(event.key.key), kmod)
+			sesh.term.dirty = true
+		}
+	}
+}
+
 main :: proc() {
 	log_level: log.Level = .Debug when ODIN_DEBUG else .Info
 	context.logger = log.create_console_logger(log_level)
@@ -113,79 +189,7 @@ main :: proc() {
 				running = false
 
 			case .KEY_DOWN:
-				// If only a modifier was pressed just ignore.
-				if is_modifier_key(event.key.key) do break
-
-				// TODO: Move to function.
-				kmod: vterm.VTermModifier = .NONE
-				is_ctrl := (event.key.mod & (sdl.KMOD_LCTRL | sdl.KMOD_RCTRL)) != {}
-				if is_ctrl {
-					kmod |= .CTRL
-				}
-
-				is_shift := (event.key.mod & (sdl.KMOD_LSHIFT | sdl.KMOD_RSHIFT)) != {}
-				if is_shift {
-					kmod |= .SHIFT
-				}
-
-				is_alt := (event.key.mod & (sdl.KMOD_LALT | sdl.KMOD_RALT)) != {}
-				if is_alt {
-					kmod |= .ALT
-				}
-
-				switch event.key.key {
-				// TODO: Clean up.
-				case sdl.K_RETURN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .ENTER, kmod)
-
-				case sdl.K_BACKSPACE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .BACKSPACE, kmod)
-
-				case sdl.K_TAB:
-					vterm.vterm_keyboard_key(sesh.term.vt, .TAB, kmod)
-
-				case sdl.K_ESCAPE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .ESCAPE, kmod)
-
-				case sdl.K_UP:
-					vterm.vterm_keyboard_key(sesh.term.vt, .UP, kmod)
-
-				case sdl.K_DOWN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .DOWN, kmod)
-
-				case sdl.K_LEFT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .LEFT, kmod)
-
-				case sdl.K_RIGHT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .RIGHT, kmod)
-
-				case sdl.K_INSERT:
-					vterm.vterm_keyboard_key(sesh.term.vt, .INS, kmod)
-
-				case sdl.K_DELETE:
-					vterm.vterm_keyboard_key(sesh.term.vt, .DEL, kmod)
-
-				case sdl.K_HOME:
-					vterm.vterm_keyboard_key(sesh.term.vt, .HOME, kmod)
-
-				case sdl.K_END:
-					vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
-
-				case sdl.K_PAGEUP:
-					vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
-
-				case sdl.K_PAGEDOWN:
-					vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
-
-				case:
-					// Ignore empty modifiers and if only a shift is present.
-					// As we have capitalization be handled by .TEXT_INPUT case.
-					if kmod != .NONE && (kmod & (.SHIFT)) == .NONE {
-						// SDL Keytypes map to ASCII table.
-						vterm.vterm_keyboard_unichar(sesh.term.vt, u32(event.key.key), kmod)
-						sesh.term.dirty = true
-					}
-				}
+				handle_keybind(&sesh, event)
 
 			case .TEXT_INPUT:
 				text_ptr := event.text.text
@@ -220,7 +224,14 @@ main :: proc() {
 		sdl.RenderClear(sesh.render_ctx.renderer)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)
-		ml.render_modeline(sesh.render_ctx, f32(win_h), f32(win_w), sesh.env, sesh.modeline, sesh.prefs)
+		ml.render_modeline(
+			sesh.render_ctx,
+			f32(win_h),
+			f32(win_w),
+			sesh.env,
+			sesh.modeline,
+			sesh.prefs,
+		)
 
 		sdl.RenderPresent(sesh.render_ctx.renderer)
 	}
