@@ -72,15 +72,15 @@ render_modeline :: proc(
 	prefs: ^p.Preferences,
 ) {
 	// Diagnostic spacer bar.
-	spacer_rect := sdl.FRect{0, f32(win_h) - prefs.spacer_height, f32(win_w), prefs.spacer_height}
+	modeline_rect := sdl.FRect{0, f32(win_h) - prefs.modeline_height, f32(win_w), prefs.modeline_height}
 	sdl.SetRenderDrawColor(
 		ctx.renderer,
-		prefs.spacer_bg.r,
-		prefs.spacer_bg.g,
-		prefs.spacer_bg.b,
-		prefs.spacer_bg.a,
+		prefs.modeline_bg.r,
+		prefs.modeline_bg.g,
+		prefs.modeline_bg.b,
+		prefs.modeline_bg.a,
 	)
-	sdl.RenderFillRect(ctx.renderer, &spacer_rect)
+	sdl.RenderFillRect(ctx.renderer, &modeline_rect)
 
 	y := f32(win_h - 18) / f32(r.font_h)
 
@@ -110,7 +110,7 @@ render_modeline :: proc(
 	}
 
 	ml_text := strings.to_string(b)
-	r.render_string(ctx, ml_text, 1, y, prefs.spacer_fg)
+	r.render_string(ctx, ml_text, 1, y, prefs.modeline_fg)
 }
 
 modeline_free :: proc(modeline: ^Modeline) {

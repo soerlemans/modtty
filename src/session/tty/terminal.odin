@@ -307,7 +307,7 @@ terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
 }
 
 resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
-	available_h := win_h - pref.spacer_height
+	available_h := win_h - pref.modeline_height
 	cols := int(win_w / font_w)
 	rows := int(available_h / font_h)
 
