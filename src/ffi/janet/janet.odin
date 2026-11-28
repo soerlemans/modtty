@@ -204,7 +204,7 @@ foreign libjanet {
 	janet_unwrap_integer :: proc "c" (x: Janet) -> i32 ---
 	janet_unwrap_number :: proc "c" (x: Janet) -> f64 ---
 	janet_unwrap_table :: proc "c" (x: Janet) -> ^JanetTable ---
-	janet_unwrap_buffer :: proc "c" (x: Janet) -> JanetBuffer ---
+	janet_unwrap_buffer :: proc "c" (x: Janet) -> ^JanetBuffer ---
 	janet_unwrap_string :: proc "c" (x: Janet) -> JanetString ---
 	janet_unwrap_symbol :: proc "c" (x: Janet) -> JanetSymbol ---
 	janet_unwrap_keyword :: proc "c" (x: Janet) -> JanetKeyword ---
