@@ -7,6 +7,8 @@ import "core:log"
 import "core:fmt"
 import "core:strings"
 
+import t "../../types"
+
 // FIXME: No Windows compilation at the moment.
 when ODIN_OS == .Windows {
 		foreign import libjanet {
@@ -336,17 +338,17 @@ janet_value_to_string :: proc(val: Janet, allocator := context.allocator) -> (st
 }
 
 panic_janet_fmt :: proc(prefix: string, val: Janet) {
+	err_buf: t.FixedText(512)
+
 	str, err := janet_value_to_string(val)
 	if err != nil {
-		log.errorf("Failed to allocate (%v)!", err)
+		log.errorf("Failed to convert Janet value to string (%v)!", err)
+		janet_panic("Faile to diagnose!")
 	}
-	defer delete(str)
 
-	msg := fmt.aprintf("%s: %s", prefix, str)
-	c_msg := strings.clone_to_cstring(msg)
-	defer delete(c_msg)
-
-	janet_panic(c_msg)
+	written := fmt.bprintf(err_buf.buf[:], "%s: %s", prefix, str)
+	delete(str)
+	janet_panic(t.as_cstring(&err_buf))
 }
 
 janet_string_length :: proc(str: JanetString) -> i32 {
