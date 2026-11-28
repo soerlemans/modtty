@@ -57,7 +57,7 @@ cell_props_interval_ms :: proc(cell: ^ModelineCell) -> u64 {
 	key := j.janet_keyword(PROPS_INTERVAL_MS)
 
 	val := j.janet_table_get(cell.props, key)
-	if j.janet_istype(val, .JANET_NUMBER) == false{
+	if j.janet_istype(val, .JANET_NUMBER) == false {
 		return PROPS_DEFAULT_INTERVAL_MS
 	}
 
