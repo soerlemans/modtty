@@ -51,7 +51,8 @@ Terminal :: struct {
 	rows:           c.int,
 	cols:           c.int,
 
-	// Rendering & UI state updated by callbacks
+	// Rendering & UI state updated by callbacks.
+	// TODO: Move to separate struct.
 	dirty:          bool,
 	cursor_pos:     vterm.VTermPos,
 	cursor_visible: bool,
@@ -63,7 +64,7 @@ Terminal :: struct {
 	max_scrollback: int,
 }
 
-// vterm.VTerm -> PTY (Required): Sends keystrokes and terminal query responses back to shell.
+// Sends keystrokes and terminal query responses back to shell.
 on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	context = runtime.default_context()
 
@@ -73,7 +74,6 @@ on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	}
 }
 
-// Damage (Required): Tells you which rectangle of cells changed and needs redrawing.
 on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	// Simple approach: mark whole vt_screen dirty.
@@ -82,7 +82,6 @@ on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
 	return 1
 }
 
-// MoveRect (Optional): Optimization hint when a region scrolls (e.g. lines shift up).
 on_moverect :: proc "c" (dest: vterm.VTermRect, src: vterm.VTermRect, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	// Most GPU terminals just mark dirty and redraw the grid from vterm.VTermScreen,
@@ -91,21 +90,23 @@ on_moverect :: proc "c" (dest: vterm.VTermRect, src: vterm.VTermRect, user: rawp
 	return 1
 }
 
-// MoveCursor (Required for rendering cursor): Tracks cursor coordinates & visibility.
+// Tracks cursor coordinates & visibility.
 on_movecursor :: proc "c" (
 	pos: vterm.VTermPos,
 	oldpos: vterm.VTermPos,
 	visible: c.int,
 	user: rawptr,
 ) -> c.int {
-	term := cast(^Terminal)user
+		term := cast(^Terminal)user
+
 	term.cursor_pos = pos
 	term.cursor_visible = (visible != 0)
-	term.dirty = true
+		term.dirty = true
+
 	return 1
 }
 
-// SetTermProp (Recommended): Handles window title (OSC 0/2), cursor shape, altscreen, etc.
+// Handles window title (OSC 0/2), cursor shape, altscreen, etc.
 on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	#partial switch prop {
@@ -124,23 +125,23 @@ on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user:
 	return 1
 }
 
-// Bell (Optional): Triggered on '\a' (ASCII 0x07).
 on_bell :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	term.bell_rung = true // Trigger visual flash or audio chime
 	return 1
 }
 
-// Resize (Optional): Notifies you if an escape sequence (CSI 8 ; rows ; cols t) resized vterm.VTerm.
 on_resize :: proc "c" (rows: c.int, cols: c.int, user: rawptr) -> c.int {
-	term := cast(^Terminal)user
+		term := cast(^Terminal)user
+
 	term.rows = rows
 	term.cols = cols
-	term.dirty = true
+		term.dirty = true
+
 	return 1
 }
 
-// Scrollback Push (Required for scrollback): Saves a line that scrolled off the top.
+// Saves a line that scrolled off the top.
 on_sb_pushline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 
@@ -157,7 +158,7 @@ on_sb_pushline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: 
 	return 1
 }
 
-// Scrollback Pop (Required for scrollback): Restores a line when the window grows taller
+// Required for scrollback): Restores a line when the window grows taller
 on_sb_popline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	if len(term.scrollback) == 0 {
@@ -177,7 +178,7 @@ on_sb_popline :: proc "c" (cols: c.int, cells: [^]vterm.VTermScreenCell, user: r
 	return 1 // Tell libvterm a line was restored
 }
 
-// Scrollback Clear (Optional): Triggered by `clear` / `CSI 3 J`.
+// Clear terminal screen.
 on_sb_clear :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
 	context = runtime.default_context()
