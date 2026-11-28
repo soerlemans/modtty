@@ -21,9 +21,11 @@ import ml "session/modeline"
 import p "session/preferences"
 import tty "session/tty"
 import t "types"
+import u "util"
 
 FpsContext :: struct {
 	fps:         f32,
+	fps_color:   sdl.Color,
 	frame_count: u32,
 	last_tick:   u64,
 }
@@ -172,7 +174,7 @@ main :: proc() {
 	defer r.render_ctx_destroy(sesh.render_ctx)
 
 	// Event loop.
-	fps_ctx := FpsContext{60.0, 0, sdl.GetTicks()}
+	fps_ctx := FpsContext{60.0, u.ccode_to_color("#4ADE80"), 0, sdl.GetTicks()}
 	for running := true; running; {
 		update_fps(&fps_ctx)
 
@@ -232,6 +234,17 @@ main :: proc() {
 			sesh.modeline,
 			sesh.prefs,
 		)
+
+		// Draw FPS on debug builds.
+		when ODIN_DEBUG {
+			fps_text := fmt.aprintf("FPS: %d", int(fps_ctx.fps))
+			defer delete(fps_text)
+			x_col := max(f32(win_w / r.font_w) - f32(len(fps_text)), 0.0)
+			// y_col := max(f32(win_h / r.font_h) - 2, 0.0)
+			y_col: f32 = 0.0
+
+			r.render_string(sesh.render_ctx, fps_text, x_col, y_col, fps_ctx.fps_color)
+		}
 
 		sdl.RenderPresent(sesh.render_ctx.renderer)
 	}

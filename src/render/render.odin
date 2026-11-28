@@ -28,6 +28,7 @@ render_text_string :: proc(ctx: ^RenderContext, text: string, x, y: f32, color: 
 	if surface == nil do return
 	defer sdl.DestroySurface(surface)
 
+	// TODO: Costly replace with text_engine usage.
 	texture := sdl.CreateTextureFromSurface(ctx.renderer, surface)
 	if texture == nil do return
 	defer sdl.DestroyTexture(texture)
