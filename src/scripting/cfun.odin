@@ -51,9 +51,12 @@ cfun_set_font_size :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 
-// Odin function binding (register-modeline-cb <func> <optional>).
 // Register a modeline callback.
-// TODO: Actually do something with priority.
+// Odin function binding (register-modeline-cb <func> <optional table>).
+// Table can hold following items:
+// :priority <integer> higher priority means the modeline will render more to the left on the modeline.
+// :interval-ms <integer> amount of time that needs to pass for modeline cell to rerender.
+// :visibility <boolean> What the visibility should be of the modeline cell.
 cfun_register_modeline_cb :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	context = g_ctx
 	j.janet_arity(argc, 1, 2)
@@ -68,11 +71,11 @@ cfun_register_modeline_cb :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	initial_props: ^j.JanetTable
 	if (argc == 2) {
 		if !j.janet_istype(argv[1], .JANET_TABLE) {
-				j.panic_janet_fmt("Second optional argument must a janet table", argv[1])
+			j.panic_janet_fmt("Second optional argument must a janet table", argv[1])
 		}
 		initial_props = j.janet_unwrap_table(argv[1])
 	} else {
-			initial_props = j.janet_table(0)
+		initial_props = j.janet_table(0)
 	}
 
 	// Pin so the objects wont be moved around.

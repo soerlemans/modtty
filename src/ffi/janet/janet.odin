@@ -138,6 +138,7 @@ foreign libjanet {
 	janet_pcall :: proc(fun: ^JanetFunction, argn: i32, argv: ^Janet, out: ^Janet, f: ^^JanetFiber) -> JanetSignal ---
 	janet_call :: proc(fun: ^JanetFunction, argn: i32, argv: ^Janet) -> Janet ---
 	janet_mcall :: proc(name: cstring, argn: i32, argv: ^Janet) -> Janet ---
+	janet_stacktrace :: proc(fiber: ^JanetFiber, err: Janet) -> Janet ---
 
 		// Typing:
 	janet_type :: proc "c" (x: Janet) -> JanetType ---

@@ -18,66 +18,8 @@ import j "../../ffi/janet"
 import r "../../render"
 import t "../../types"
 
-PROPS_DEFAULT_PRIORITY :: 200
-PROPS_PRIORITY :: "priority"
-PROPS_VISIBLE :: "visible"
-PROPS_INTERVAL_MS :: "visible"
-
-// TODO: Decide if this is needed.
-ModelineCellKind :: enum {
-	STATUS,
-	ANIMATION,
-}
-
-ModelineCell :: struct {
-	callback: ^j.JanetFunction, // Callback returning string.
-	props:    ^j.JanetTable, // Property table to access and modify from callback.
-}
-
 Modeline :: struct {
 	callbacks: [dynamic]ModelineCell,
-}
-
-cell_props_priority :: proc(cell: ModelineCell) -> i32 {
-	key := j.janet_keyword(PROPS_PRIORITY)
-
-	val := j.janet_table_get(cell.props, key)
-	if !j.janet_istype(val, .JANET_NUMBER) {
-		return PROPS_DEFAULT_PRIORITY
-	}
-
-	num := i32(j.janet_unwrap_integer(val))
-	if num < 0 {
-		num = 0
-	}
-	return num
-}
-
-cell_props_visibility :: proc(cell: ModelineCell) -> bool {
-	key := j.janet_keyword(PROPS_VISIBLE)
-
-	val := j.janet_table_get(cell.props, key)
-	if j.janet_istype(val, .JANET_BOOLEAN) {
-		return true
-	}
-
-	// TODO: Introduce helpers for unwrapping boilerplate.
-	return j.janet_unwrap_boolean(val) != 0
-}
-
-cell_props_interval_ms :: proc(cell: ModelineCell) -> i32 {
-	key := j.janet_keyword(PROPS_PRIORITY)
-
-	val := j.janet_table_get(cell.props, key)
-	if j.janet_istype(val, .JANET_NUMBER) {
-		return PROPS_DEFAULT_PRIORITY
-	}
-
-	num := i32(j.janet_unwrap_integer(val))
-	if num < 0 {
-		num = 0
-	}
-	return num
 }
 
 modeline_init :: proc() -> ^Modeline {
@@ -87,9 +29,9 @@ modeline_init :: proc() -> ^Modeline {
 	return modeline
 }
 
-invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell, last_exit: i32) -> string {
-	j_exit := j.janet_wrap_integer(last_exit)
-	args := [1]j.Janet{j_exit}
+invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell) -> string {
+	j_props := j.janet_wrap_table(cell.props)
+	args := [1]j.Janet{j_props}
 
 	fiber := j.janet_fiber(cell.callback, 64, 1, &args[0])
 	if fiber == nil {
@@ -100,7 +42,11 @@ invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell, last_exit: i3
 
 	result: j.Janet
 	sig := j.janet_continue(fiber, j.janet_wrap_nil(), &result)
-	if sig != .JANET_SIGNAL_OK {
+
+	if sig == .JANET_SIGNAL_ERROR {
+		j.janet_stacktrace(fiber, result)
+		return ""
+	} else if sig != .JANET_SIGNAL_OK {
 		log.errorf("Modeline callback signaled error (%v): %v!", sig, result)
 		return ""
 	}
@@ -149,7 +95,7 @@ render_modeline :: proc(
 
 	sep := string("")
 	for cell in modeline.callbacks {
-		str := invoke_modeline_cb(env, cell, 0)
+		str := invoke_modeline_cb(env, cell)
 		if len(str) == 0 {
 			continue
 		}
