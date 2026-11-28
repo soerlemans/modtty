@@ -32,7 +32,7 @@ modeline_init :: proc() -> ^Modeline {
 	return modeline
 }
 
-invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ModelineCell) -> string {
+invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
 	empty_str := strings.clone("")
 
 	j_props := j.janet_wrap_table(cell.props)
@@ -99,18 +99,21 @@ render_modeline :: proc(
 	defer strings.builder_destroy(&b)
 
 	// Higher priority items should be on the left on the modeline.
-	slice.sort_by(modeline.callbacks[:], proc(lhs, rhs: ModelineCell) -> bool {
-		return cell_props_priority(lhs) > cell_props_priority(rhs)
+	slice.sort_by(modeline.callbacks[:], proc(l, r: ModelineCell) -> bool {
+		lhs := l
+		rhs := r
+		return cell_props_priority(&lhs) > cell_props_priority(&rhs)
 	})
 
 	sep := string("")
-	for cell in modeline.callbacks {
-		str := invoke_modeline_cb(env, cell)
+	for &cell in modeline.callbacks {
+		str := invoke_modeline_cb(env, &cell)
 		defer delete(str)
 
-		if len(str) == 0 {
-			continue
-		}
+		if len(str) == 0 do continue
+		if cell_props_visibility(&cell) == false do continue
+
+		// TODO: Check interval_ms for if we have passed the update rate.
 
 		strings.write_string(&b, sep)
 		strings.write_string(&b, str)

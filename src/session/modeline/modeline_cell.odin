@@ -19,7 +19,7 @@ ModelineCell :: struct {
 	props:    ^j.JanetTable, // Property table to access and modify from callback.
 }
 
-cell_props_priority :: proc(cell: ModelineCell) -> i32 {
+cell_props_priority :: proc(cell: ^ModelineCell) -> i32 {
 	key := j.janet_keyword(PROPS_PRIORITY)
 
 	val := j.janet_table_get(cell.props, key)
@@ -34,7 +34,7 @@ cell_props_priority :: proc(cell: ModelineCell) -> i32 {
 	return num
 }
 
-cell_props_visibility :: proc(cell: ModelineCell) -> bool {
+cell_props_visibility :: proc(cell: ^ModelineCell) -> bool {
 	key := j.janet_keyword(PROPS_VISIBLE)
 
 	val := j.janet_table_get(cell.props, key)
@@ -46,7 +46,7 @@ cell_props_visibility :: proc(cell: ModelineCell) -> bool {
 	return j.janet_unwrap_boolean(val) != 0
 }
 
-cell_props_interval_ms :: proc(cell: ModelineCell) -> i32 {
+cell_props_interval_ms :: proc(cell: ^ModelineCell) -> i32 {
 	key := j.janet_keyword(PROPS_PRIORITY)
 
 	val := j.janet_table_get(cell.props, key)
