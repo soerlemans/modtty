@@ -17,6 +17,7 @@ import scr "scripting"
 
 import r "render"
 import s "session"
+import ipc "session/ipc"
 import ml "session/modeline"
 import p "session/preferences"
 import tty "session/tty"
@@ -160,7 +161,7 @@ main :: proc() {
 	// Libvterm setup
 	cols, rows: i32 = 80, 24 // Defaults.
 	state: tty.TerminalStatus
-	sesh.term, state = tty.terminal_init(rows, cols)
+	sesh.term, state = tty.terminal_init(rows, cols, sesh.tun)
 	if state != .OK {
 		fmt.println("Failed to init Terminal!")
 		return
@@ -170,6 +171,13 @@ main :: proc() {
 	// Initialize scripting backend.
 	sesh.env = scr.init_scripting(&sesh)
 	defer scr.deinit_scripting()
+
+	sesh.tun = ipc.ipc_init()
+	if sesh.tun == nil {
+		log.error("Shell IPC setup failed")
+		os.exit(1)
+	}
+	defer ipc.ipc_destroy(sesh.tun)
 
 	// Initialize SDL3/TTF with window, etc.
 	sesh.render_ctx = r.render_ctx_init(win_w, win_h, sesh.prefs)
@@ -222,9 +230,9 @@ main :: proc() {
 		}
 
 		// TODO: Figure out how to pass this stuff to the modeline.
-		cmd_buf: tty.IpcFixedBuf
-		cwd_buf: tty.IpcFixedBuf
-		if tty.ipc_recv_msg(sesh.term.ipc_server, &cmd_buf, &cwd_buf) {
+		cmd_buf: ipc.IpcFixedBuf
+		cwd_buf: ipc.IpcFixedBuf
+		if ipc.ipc_recv_msg(sesh.tun, &cmd_buf, &cwd_buf) {
 			log.infof("IPC CWD: %v, CMD %v", t.as_string(&cwd_buf), t.as_string(&cmd_buf))
 			// TODO: Use the CMD or PWD...
 		}

@@ -51,14 +51,14 @@ render_string :: proc(ctx: ^RenderContext, text: string, col, row: f32, color: s
 }
 
 render_clear :: proc(render_ctx: ^RenderContext, prefs: ^p.Preferences) {
-		sdl.SetRenderDrawColor(
-			render_ctx.renderer,
-			prefs.bg_color.r,
-			prefs.bg_color.g,
-			prefs.bg_color.b,
-			prefs.bg_color.a,
-		)
-		sdl.RenderClear(render_ctx.renderer)
+	sdl.SetRenderDrawColor(
+		render_ctx.renderer,
+		prefs.bg_color.r,
+		prefs.bg_color.g,
+		prefs.bg_color.b,
+		prefs.bg_color.a,
+	)
+	sdl.RenderClear(render_ctx.renderer)
 }
 
 render_ctx_init :: proc(win_w, win_h: i32, prefs: ^p.Preferences) -> ^RenderContext {

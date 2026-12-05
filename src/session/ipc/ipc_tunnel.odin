@@ -1,4 +1,4 @@
-package tty
+package ipc
 
 import "base:runtime"
 import "core:c"
@@ -13,9 +13,12 @@ import "core:sys/posix"
 
 import t "../../types"
 
+@(private)
+g_tunnel_count := 0
+
 IpcFixedBuf :: t.FixedText(512)
 
-IpcServer :: struct {
+IpcTunnel :: struct {
 	fd:   posix.FD,
 	path: cstring,
 }
@@ -30,27 +33,28 @@ IpcMsg :: struct {
 log_sock_err :: proc(prefix: string) {
 	err := posix.errno()
 	if err != .EAGAIN && err != .EWOULDBLOCK {
-			log.errorf("%s: (%s)", prefix, libc.strerror(i32(err)))
+		log.errorf("%s: (%s)", prefix, libc.strerror(i32(err)))
 	}
 }
 
 // Sets up the unix socket for shell integration.
-ipc_init :: proc(pid: int) -> ^IpcServer {
-	srv := new(IpcServer)
+ipc_init :: proc() -> ^IpcTunnel {
+	tun := new(IpcTunnel)
 
 	runtime_dir := libc.getenv("XDG_RUNTIME_DIR")
 	if runtime_dir == "" {
 		runtime_dir = "/tmp"
 	}
 
-	path_str := fmt.aprintf("%s/modtty-%d.sock", runtime_dir, pid)
+	pid := posix.getpid()
+	path_str := fmt.aprintf("%s/modtty-%d_%d.sock", runtime_dir, pid, g_tunnel_count)
 	defer delete(path_str)
 
-	srv.path = strings.clone_to_cstring(path_str)
+	tun.path = strings.clone_to_cstring(path_str)
 
 	fd := posix.socket(.UNIX, .STREAM, {})
 	if fd == -1 {
-		free(srv)
+		free(tun)
 		return nil
 	}
 
@@ -61,7 +65,7 @@ ipc_init :: proc(pid: int) -> ^IpcServer {
 	fd_flags := posix.fcntl(fd, .GETFD)
 	posix.fcntl(fd, .SETFD, fd_flags | i32(posix.FD_CLOEXEC))
 
-	posix.unlink(srv.path)
+	posix.unlink(tun.path)
 
 	addr: posix.sockaddr_un
 	addr.sun_family = .UNIX
@@ -69,23 +73,24 @@ ipc_init :: proc(pid: int) -> ^IpcServer {
 
 	if posix.bind(fd, cast(^posix.sockaddr)&addr, size_of(addr)) != .OK {
 		posix.close(fd)
-		free(srv)
+		free(tun)
 		return nil
 	}
 
 	if posix.listen(fd, 8) != .OK {
 		posix.close(fd)
-		free(srv)
+		free(tun)
 		return nil
 	}
 
-	srv.fd = fd
-	log.debugf("IpcServer init: %v", srv)
-	return srv
+	tun.fd = fd
+	log.debugf("IpcTunnel init: %v (number: %d)", tun, g_tunnel_count)
+	g_tunnel_count += 1
+	return tun
 }
 
 ipc_recv_msg :: proc(
-	ipc_server: ^IpcServer,
+	ipc_server: ^IpcTunnel,
 	cwd_buf: ^IpcFixedBuf,
 	cmd_buf: ^IpcFixedBuf,
 ) -> bool {
@@ -131,18 +136,18 @@ ipc_recv_msg :: proc(
 }
 
 
-ipc_destroy :: proc(srv: ^IpcServer) {
-	if srv != nil {
-		if srv.fd != -1 {
-			posix.close(srv.fd)
-			srv.fd = -1
-		}
-		if srv.path != nil {
-			posix.unlink(srv.path)
-			delete(srv.path)
-			srv.path = nil
+ipc_destroy :: proc(tun: ^IpcTunnel) {
+	if tun != nil {
+		if tun.fd != -1 {
+			posix.close(tun.fd)
+			tun.fd = -1
 		}
 
-		free(srv)
+		if tun.path != nil {
+			posix.unlink(tun.path)
+			delete(tun.path)
+		}
+
+		free(tun)
 	}
 }
