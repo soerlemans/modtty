@@ -140,51 +140,16 @@ main :: proc() {
 	context.logger = log.create_console_logger(log_level)
 	defer log.destroy_console_logger(context.logger)
 
-	log.debug("DEBUG logging enabled!")
-
-	// TODO: Move session init and destruction into a single place.
-	sesh: s.Session
-
-	// Sets preferences to gruvbox default.
-	sesh.prefs = p.preferences_init()
-	defer free(sesh.prefs)
-
-	// Initialize modeline.
-	sesh.modeline = ml.modeline_init()
-	defer ml.modeline_destroy(sesh.modeline)
-
-	// For now we pick 800x600 as default size.
+	// For now we pick 800x600 as default window size.
 	win_w := i32(800)
 	win_h := i32(600)
-	log.debugf("Window dimensions: %dx%d", win_w, win_h)
 
-	// Libvterm setup
-	cols, rows: i32 = 80, 24 // Defaults.
-	state: tty.TerminalStatus
-	sesh.term, state = tty.terminal_init(rows, cols, sesh.tun)
-	if state != .OK {
-		fmt.println("Failed to init Terminal!")
-		return
-	}
-	defer tty.terminal_destroy(sesh.term)
-
-	// Initialize scripting backend.
-	sesh.env = scr.init_scripting(&sesh)
-	defer scr.deinit_scripting()
-
-	sesh.tun = ipc.ipc_init()
-	if sesh.tun == nil {
-		log.error("Shell IPC setup failed")
+	sesh := s.session_init(win_w, win_h)
+	if sesh == nil {
+		log.error("Could not init terminal session!")
 		os.exit(1)
 	}
-	defer ipc.ipc_destroy(sesh.tun)
-
-	// Initialize SDL3/TTF with window, etc.
-	sesh.render_ctx = r.render_ctx_init(win_w, win_h, sesh.prefs)
-	if sesh.render_ctx == nil {
-		os.exit(1)
-	}
-	defer r.render_ctx_destroy(sesh.render_ctx)
+	defer s.session_destroy(sesh)
 
 	// Event loop.
 	fps_ctx := FpsContext{60.0, u.ccode_to_color("#4ADE80"), 0, sdl.GetTicks()}
@@ -204,7 +169,7 @@ main :: proc() {
 				running = false
 
 			case .KEY_DOWN:
-				handle_keybind(&sesh, event)
+				handle_keybind(sesh, event)
 
 			case .TEXT_INPUT:
 				text_ptr := event.text.text

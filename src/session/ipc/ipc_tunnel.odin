@@ -83,9 +83,9 @@ ipc_init :: proc() -> ^IpcTunnel {
 		return nil
 	}
 
-	tun.fd = fd
-	log.debugf("IpcTunnel init: %v (number: %d)", tun, g_tunnel_count)
 	g_tunnel_count += 1
+	tun.fd = fd
+	log.debugf("IpcTunnel init: %v", tun)
 	return tun
 }
 
