@@ -8,6 +8,7 @@ import j "../ffi/janet"
 
 import r "../render"
 import scr "../scripting"
+import t "../types"
 
 import i "ipc"
 import ml "modeline"
@@ -91,4 +92,14 @@ session_destroy :: proc(sesh: ^Session) {
 
 	scr.deinit_scripting()
 	free(sesh)
+}
+
+poll_shell_ipc :: proc(sesh: ^Session) {
+	// TODO: Figure out how to pass this stuff to the modeline.
+	cmd_buf: i.IpcFixedBuf
+	cwd_buf: i.IpcFixedBuf
+	if i.ipc_recv_msg(sesh.tun, &cmd_buf, &cwd_buf) {
+		log.infof("IPC CWD: %v, CMD %v", t.as_string(&cwd_buf), t.as_string(&cmd_buf))
+		// TODO: Use the CMD or PWD...
+	}
 }

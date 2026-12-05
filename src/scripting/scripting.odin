@@ -13,11 +13,12 @@ import p "../session/preferences"
 @(private)
 g_ctx: runtime.Context
 
+@(private)
 capture_rt_context :: proc() {
 	g_ctx = context
 }
 
-
+@(private)
 eval_file :: proc(env: ^j.JanetTable, path: string, allocator := context.allocator) -> bool {
 	data, err := os.read_entire_file(path, allocator)
 	if err != nil {

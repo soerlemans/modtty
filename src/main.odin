@@ -194,14 +194,7 @@ main :: proc() {
 			}
 		}
 
-		// TODO: Figure out how to pass this stuff to the modeline.
-		cmd_buf: ipc.IpcFixedBuf
-		cwd_buf: ipc.IpcFixedBuf
-		if ipc.ipc_recv_msg(sesh.tun, &cmd_buf, &cwd_buf) {
-			log.infof("IPC CWD: %v, CMD %v", t.as_string(&cwd_buf), t.as_string(&cmd_buf))
-			// TODO: Use the CMD or PWD...
-		}
-
+		s.poll_shell_ipc(sesh)
 		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)
