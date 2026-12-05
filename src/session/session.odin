@@ -14,6 +14,7 @@ import ml "modeline"
 import p "preferences"
 import tty "tty"
 
+// TODO: Should contain win_w, and win_h
 Session :: struct {
 	env:        ^j.JanetTable,
 	render_ctx: ^r.RenderContext,

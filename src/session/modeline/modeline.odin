@@ -21,10 +21,22 @@ import u "../../util"
 
 import p "../preferences"
 
-
 // TODO: Someday make the modeline asynchronous so it doesnt poll.
 
+// TODO: Think of if this should be shared in the cell?
+// As in a unified read only type of deal?
+// Or perhaps directly accessible from a function as a global inside of Janet?
+
+// Holds data that is communicated back over the ipc tunnel.
+// Which can then be used by the callbacks.
+ShellData :: struct {
+	last_cmd: string,
+	cwd:      string,
+	updated:  bool,
+}
+
 Modeline :: struct {
+	state:     ShellData,
 	callbacks: [dynamic]ModelineCell,
 }
 

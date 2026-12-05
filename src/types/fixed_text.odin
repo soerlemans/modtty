@@ -52,3 +52,15 @@ as_cstring :: proc(ft: ^FixedText($N)) -> cstring {
 
 	return cstring(&ft.data[0])
 }
+
+copy_fixed_text :: proc(src: ^FixedText($N)) -> FixedText(N) {
+	dst: FixedText($N)
+	copy(dst.data[:src.len], src.data[:src.len])
+	dst.len = src.len
+
+	return dst
+}
+
+is_empty :: proc(src: ^FixedText($N)) -> bool {
+	return ft.len == 0
+}
