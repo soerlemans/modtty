@@ -26,13 +26,13 @@
 (set-font-path "/usr/local/share/fonts/iosevka/Iosevka-Regular.ttf")
 
 # Modeline configuration.
-(register-modeline-cb
- (fn [_] (string "Hello from modeline")))
+(register-modeline-cb (fn [_] (string "Hello from modeline!")))
 
 (register-modeline-cb
  clock-cb
  @{
 	 :priority 500
+	 :interval_ms 100
 	})
 
 (register-modeline-cb
@@ -60,3 +60,107 @@
 
     (string "prio: " (props :priority)))
   @{:priority 10})
+
+
+# List current working directory.
+#(register-modeline-cb
+# (fn [props]
+#	 (shell-cwd))
+# @{
+#	 :priority 110
+#	 :interval_ms 100
+#	})
+
+# List last cmd.
+#(register-modeline-cb
+# (fn [props]
+#	 (shell-cmd))
+# @{
+#	 :priority 120
+#	 :interval_ms 100
+#	})
+
+
+# Show current branch if in git repo.
+# And then show how many commits ahead of remote.
+(var- cached-status "")
+(var- cached-cwd "")
+
+(defn- has-git-dir? [dir]
+  (def stat (os/stat (string dir "/.git")))
+  (and stat (= (get stat :mode) :directory)))
+
+(defn- shell-quote [s]
+  (string "'" (string/replace-all "'" "'\\''" s) "'"))
+
+(defn- kick-git-snapshot [dir tmp-path]
+  (def qdir (shell-quote dir))
+  (def qtmp (shell-quote tmp-path))
+  # Output format:
+  # line 1: branch (or DETACHED)
+  # line 2: ahead count (commits pushable to @{u}, 0 if no upstream)
+  # line 3: unstaged tracked file count
+  # line 4: commits in master not in HEAD
+  (def cmd
+    (string
+      "git -C " qdir " rev-parse --is-inside-work-tree >/dev/null 2>&1 || { rm -f " qtmp "; exit 0; }; "
+      "b=$(git -C " qdir " symbolic-ref --short --quiet HEAD || git -C " qdir " rev-parse --short HEAD 2>/dev/null); "
+      "ahead=$(git -C " qdir " rev-list --count @{u}..HEAD 2>/dev/null || echo 0); "
+      "unstaged=$(git -C " qdir " diff --name-only 2>/dev/null | wc -l | tr -d ' '); "
+      "behind_master=$(git -C " qdir " rev-list --count HEAD..master 2>/dev/null || echo 0); "
+      "printf '%s\\n%s\\n%s\\n%s\\n' \"$b\" \"$ahead\" \"$unstaged\" \"$behind_master\" > " qtmp))
+  (os/spawn ["sh" "-c" cmd] :p))
+
+(defn- parse-snapshot [raw]
+  (when (and raw (not (empty? raw)))
+    (def lines (string/split "\n" (string/trim raw)))
+    (when (>= (length lines) 4)
+      (def branch (string/trim (get lines 0)))
+      (def ahead (or (scan-number (string/trim (get lines 1))) 0))
+      (def unstaged (or (scan-number (string/trim (get lines 2))) 0))
+      (def behind-master (or (scan-number (string/trim (get lines 3))) 0))
+      (when (not (empty? branch))
+        (def push-part
+          (if (> ahead 0) (string " ↑" ahead) ""))
+        (def dirty-part
+          (if (> unstaged 0) (string " ~" unstaged) ""))
+        (def behind-part
+          (if (and (not= branch "master") (> behind-master 0))
+            (string " ↓" behind-master " master")
+            ""))
+        (string "[" branch push-part dirty-part behind-part "]")))))
+
+(defn- read-git-snapshot [dir tmp-path]
+  (if (os/stat tmp-path :size)
+    (do
+      (def f (file/open tmp-path :r))
+      (when f
+        (def raw (file/read f :all))
+        (file/close f)
+        (def formatted (parse-snapshot raw))
+        (when formatted
+          (set cached-status formatted)
+          (set cached-cwd dir))))
+    (when (not= dir cached-cwd)
+      (set cached-status ""))))
+
+(defn- git-modeline [_props]
+  (def cwd (shell-cwd))
+  (if (and cwd (not (empty? cwd)) (has-git-dir? cwd))
+    (do
+      (def tmp-path "/tmp/modtty-git-snap.txt")
+      (kick-git-snapshot cwd tmp-path)
+      (read-git-snapshot cwd tmp-path)
+      cached-status)
+    (do
+      (set cached-status "")
+      (set cached-cwd "")
+      "")))
+
+(register-modeline-cb
+  (fn [props]
+    (or (git-modeline props) ""))
+  @{
+    :priority 120
+    :interval_ms 1000
+  })

@@ -6,4 +6,5 @@ import j "../ffi/janet"
 register_cfun :: proc(env: ^j.JanetTable) {
 	register_cfun_preferences(env)
 	register_cfun_modeline(env)
+	register_cfun_shell(env)
 }

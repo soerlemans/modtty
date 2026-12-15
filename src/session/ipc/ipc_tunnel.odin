@@ -16,7 +16,8 @@ import t "../../types"
 @(private)
 g_tunnel_count := 0
 
-IpcFixedBuf :: t.FixedText(512)
+// Lazily match PATH_MAX for linux.
+IpcFixedBuf :: t.FixedText(4096)
 
 IpcTunnel :: struct {
 	fd:   posix.FD,

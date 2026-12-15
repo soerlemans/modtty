@@ -223,7 +223,7 @@ foreign libjanet {
 }
 
 // Janet helpers.
-janet_keyword :: proc(str: string) -> Janet {
+janet_keywordv :: proc(str: string) -> Janet {
 	cstr:= strings.clone_to_cstring(str)
 	defer delete(cstr)
 
@@ -236,8 +236,19 @@ janet_ckeywordv :: proc(cstr: cstring) -> Janet {
 	return janet_wrap_keyword(sym)
 }
 
-janet_cstringv :: proc(str: cstring) -> Janet {
-	return janet_wrap_string(janet_cstring(str))
+janet_stringv :: proc(str: string) -> Janet {
+	assert(len(str) < int(max(i32)), "String to large to marshal to Janet.")
+
+	cstr:= strings.clone_to_cstring(str)
+	defer delete(cstr)
+
+	return janet_wrap_string(janet_cstring(cstr))
+}
+
+janet_cstringv :: proc(cstr: cstring) -> Janet {
+	assert(len(cstr) < int(max(i32)), "String to large to marshal to Janet.")
+
+	return janet_wrap_string(janet_cstring(cstr))
 }
 
 // Absolute setdyn by directly setting the value in env.
@@ -248,14 +259,14 @@ janet_absolute_setdyn :: proc(env: ^JanetTable, key: cstring, ptr: rawptr) {
 // TODO: Move the helpers somewhere logical?
 // Table utility functions.
 janet_set_table_bool :: proc(tbl: ^JanetTable, key: string, val: bool) {
-	j_key := janet_keyword(key)
+	j_key := janet_keywordv(key)
 	j_val := janet_wrap_boolean(val)
 
 	janet_table_put(tbl, j_key, j_val)
 }
 
 janet_set_table_i32 :: proc(tbl: ^JanetTable, key: string, val: i32) {
-	j_key := janet_keyword(key)
+	j_key := janet_keywordv(key)
 	j_val := janet_wrap_integer(c.int(val))
 
 	janet_table_put(tbl, j_key, j_val)
@@ -265,7 +276,7 @@ janet_set_table_str :: proc(tbl: ^JanetTable, key: string, val: string) {
 		cstr:= strings.clone_to_cstring(val)
 		defer delete(cstr)
 
-		j_key := janet_keyword(key)
+		j_key := janet_keywordv(key)
 		j_val := janet_wrap_string(janet_string(cstr, i32(len(val))))
 
 		janet_table_put(tbl, j_key, j_val)

@@ -22,21 +22,7 @@ import u "../../util"
 import p "../preferences"
 
 // TODO: Someday make the modeline asynchronous so it doesnt poll.
-
-// TODO: Think of if this should be shared in the cell?
-// As in a unified read only type of deal?
-// Or perhaps directly accessible from a function as a global inside of Janet?
-
-// Holds data that is communicated back over the ipc tunnel.
-// Which can then be used by the callbacks.
-ShellData :: struct {
-	last_cmd: string,
-	cwd:      string,
-	updated:  bool,
-}
-
 Modeline :: struct {
-	state:     ShellData,
 	callbacks: [dynamic]ModelineCell,
 }
 
@@ -61,6 +47,7 @@ invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
 		return empty_str
 	} else if sig != .JANET_SIGNAL_OK {
 		log.errorf("Modeline callback signaled error (%v): %v!", sig, result)
+		j.janet_stacktrace(fiber, result)
 		return empty_str
 	}
 
@@ -116,6 +103,7 @@ render_modeline :: proc(
 	sep := string("")
 	now := u.timestamp_ms()
 	for &cell in modeline.callbacks {
+		// TODO: Move treshold checks to own function.
 		interval_ms := u.Timestamp(cell_props_interval_ms(&cell))
 		treshold := cell.last_invoke + interval_ms
 		if now > treshold {
@@ -129,8 +117,6 @@ render_modeline :: proc(
 
 		if len(str) == 0 do continue
 		if cell_props_visibility(&cell) == false do continue
-
-		// TODO: Check interval_ms for if we have passed the update rate.
 
 		strings.write_string(&b, sep)
 		strings.write_string(&b, str)

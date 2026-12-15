@@ -7,24 +7,20 @@ import "core:log"
 
 import j "../ffi/janet"
 
+import i "../session/ipc"
 import ml "../session/modeline"
 import p "../session/preferences"
 
-ShellProperties :: struct {
-	cwd: string, // Current working directory for active shell.
-	cmd: string, // Last command of the active shell.
-}
-
-obtain_shell_props :: proc() -> ^ShellProperties {
-	val := j.janet_dyn("shell-props")
+obtain_shell_props :: proc() -> ^i.ShellProperties {
+	val := j.janet_dyn("shell-properties")
 
 	if j.janet_checktype(val, .JANET_POINTER) == 0 {
 		typ := j.janet_type(val)
 		fmt.eprintf("Janet value type: %v\n", typ)
-		j.janet_panic("missing :shell-props pointer in Janet dynamic bindings!")
+		j.janet_panic("missing :shell-properties pointer in Janet dynamic bindings!")
 	}
 
-	return (^ShellProperties)(j.janet_unwrap_pointer(val))
+	return (^i.ShellProperties)(j.janet_unwrap_pointer(val))
 }
 
 // Register a modeline callback.
@@ -32,15 +28,18 @@ cfun_shell_cwd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	context = g_ctx
 	j.janet_fixarity(argc, 0)
 
-	return j.janet_wrap_nil()
+	sh_props := obtain_shell_props()
+
+	return j.janet_stringv(sh_props.cwd)
 }
 
 cfun_shell_cmd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	context = g_ctx
 	j.janet_fixarity(argc, 0)
 
+	sh_props := obtain_shell_props()
 
-	return j.janet_wrap_nil()
+	return j.janet_stringv(sh_props.cmd)
 }
 
 // Register native j.Janet functions.

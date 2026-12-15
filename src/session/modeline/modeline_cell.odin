@@ -27,7 +27,7 @@ ModelineCell :: struct {
 }
 
 cell_props_priority :: proc(cell: ^ModelineCell) -> i32 {
-	key := j.janet_keyword(PROPS_PRIORITY)
+	key := j.janet_keywordv(PROPS_PRIORITY)
 
 	val := j.janet_table_get(cell.props, key)
 	if j.janet_istype(val, .JANET_NUMBER) == false {
@@ -42,7 +42,7 @@ cell_props_priority :: proc(cell: ^ModelineCell) -> i32 {
 }
 
 cell_props_visibility :: proc(cell: ^ModelineCell) -> bool {
-	key := j.janet_keyword(PROPS_VISIBLE)
+	key := j.janet_keywordv(PROPS_VISIBLE)
 
 	val := j.janet_table_get(cell.props, key)
 	if j.janet_istype(val, .JANET_BOOLEAN) == false {
@@ -54,7 +54,7 @@ cell_props_visibility :: proc(cell: ^ModelineCell) -> bool {
 }
 
 cell_props_interval_ms :: proc(cell: ^ModelineCell) -> u64 {
-	key := j.janet_keyword(PROPS_INTERVAL_MS)
+	key := j.janet_keywordv(PROPS_INTERVAL_MS)
 
 	val := j.janet_table_get(cell.props, key)
 	if j.janet_istype(val, .JANET_NUMBER) == false {
