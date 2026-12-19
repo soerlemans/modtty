@@ -61,7 +61,7 @@ function _modtty_install_debug_trap {
   fi
 }
 
-if [[ $- == *i* ]] && (( ! ${#trap_set_debug:-0} )); then
+if [[ $- == *i* ]]; then
   trap '_modtty_preexec "$BASH_COMMAND"' DEBUG
   if [[ -z "${PROMPT_COMMAND:-}" ]]; then
     PROMPT_COMMAND="_modtty_precmd"
