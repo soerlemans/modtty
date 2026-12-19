@@ -29,7 +29,6 @@ TerminalStatus :: enum {
 	FAIL,
 }
 
-
 PollStatus :: enum {
 	OK,
 	PTY_EOF,
@@ -127,7 +126,7 @@ on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user:
 
 on_bell :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
-	term.bell_rung = true // Trigger visual flash or audio chime
+	term.bell_rung = true // Trigger visual flash or audio chime.
 	return 1
 }
 
