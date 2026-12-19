@@ -26,29 +26,43 @@ Modeline :: struct {
 	callbacks: [dynamic]ModelineCell,
 }
 
-invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
-	empty_str := strings.clone("")
+handle_janet_signal :: proc(sig: j.JanetSignal, fiber: ^j.JanetFiber, result: j.Janet) {
+	#partial switch sig {
+	case .JANET_SIGNAL_OK:
+	case .JANET_SIGNAL_ERROR:
+		log.error("Modeline callback signaled error(%v): %v!", sig, result)
+		j.janet_stacktrace(fiber, result)
+	case .JANET_SIGNAL_EVENT:
+		log.error(
+			"Modeline callback yielded to event loop (avoid ev/*, os/execute, os/proc-wait)!",
+		)
+		j.janet_stacktrace(fiber, result)
+	case .JANET_SIGNAL_YIELD, .JANET_SIGNAL_DEBUG, .JANET_SIGNAL_INTERRUPT:
+		log.warnf("Modeline callback stopped with signal (%v)!", sig)
+		j.janet_stacktrace(fiber, result)
+	case:
+		// We dont support user signals as of writing so just handle as an error.
+		log.errorf("Modeline callback raised unhandled signal (%v)!", sig)
+		j.janet_stacktrace(fiber, result)
+	}
+}
 
+invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
 	j_props := j.janet_wrap_table(cell.props)
 	args := [1]j.Janet{j_props}
 
 	fiber := j.janet_fiber(cell.callback, 64, 1, &args[0])
 	if fiber == nil {
 		log.errorf("Failed to allocate Janet fiber for modeline callback!")
-		return empty_str
+		return strings.clone("")
 	}
 	fiber.env = env
 
 	result: j.Janet
 	sig := j.janet_continue(fiber, j.janet_wrap_nil(), &result)
-
-	if sig == .JANET_SIGNAL_ERROR {
-		j.janet_stacktrace(fiber, result)
-		return empty_str
-	} else if sig != .JANET_SIGNAL_OK {
-		log.errorf("Modeline callback signaled error (%v): %v!", sig, result)
-		j.janet_stacktrace(fiber, result)
-		return empty_str
+	if sig != .JANET_SIGNAL_OK {
+		handle_janet_signal(sig, fiber, result)
+		return strings.clone("")
 	}
 
 	if j.janet_istype(result, .JANET_STRING) {
@@ -58,7 +72,7 @@ invoke_modeline_cb :: proc(env: ^j.JanetTable, cell: ^ModelineCell) -> string {
 		log.errorf("Unsupported return type for modeline callback: %v!", result)
 	}
 
-	return empty_str
+	return strings.clone("")
 }
 
 render_modeline :: proc(
