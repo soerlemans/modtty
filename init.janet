@@ -153,10 +153,10 @@
 (set-font-size (config :font-size))
 (set-font-path (config :font-path))
 
-(register-modeline-cb (fn [_] "Hello from modeline!"))
+#(register-modeline-cb (fn [_] "Hello from modeline!"))
 (register-modeline-cb clock-cb @{:priority 500 :interval_ms 100})
 (register-modeline-cb weather-cb @{:priority 300 :interval_ms 10000})
-(register-modeline-cb priority-toggle-cb @{:priority 10})
+#(register-modeline-cb priority-toggle-cb @{:priority 10})
 (register-modeline-cb git-cb @{:priority 120 :interval_ms 1000})
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,16 @@ AnsiColors :: enum u8 {
 	MAGENTA = 5,
 	CYAN    = 6,
 	WHITE   = 7,
+
+	// Bright variants:
+	BRIGHT_BLACK   = 8,
+	BRIGHT_RED     = 9,
+	BRIGHT_GREEN   = 10,
+	BRIGHT_YELLOW  = 11,
+	BRIGHT_BLUE    = 12,
+	BRIGHT_MAGENTA = 13,
+	BRIGHT_CYAN    = 14,
+	BRIGHT_WHITE   = 15,
 }
 
 
@@ -68,6 +78,7 @@ preferences_init :: proc() -> ^Preferences {
 
 	prefs.accent_color = u.ccode_to_color("#83A598")
 
+	// Default ANSI color slots:
 	prefs.ansi_colors[.BLACK] = u.ccode_to_color("#282828")
 	prefs.ansi_colors[.RED] = u.ccode_to_color("#CC241D")
 	prefs.ansi_colors[.GREEN] = u.ccode_to_color("#98971A")
@@ -76,6 +87,15 @@ preferences_init :: proc() -> ^Preferences {
 	prefs.ansi_colors[.MAGENTA] = u.ccode_to_color("#B16286")
 	prefs.ansi_colors[.CYAN] = u.ccode_to_color("#689D6A")
 	prefs.ansi_colors[.WHITE] = u.ccode_to_color("#A89984")
+
+	prefs.ansi_colors[.BRIGHT_BLACK] = u.ccode_to_color("#928374")
+	prefs.ansi_colors[.BRIGHT_RED] = u.ccode_to_color("#FB4934")
+	prefs.ansi_colors[.BRIGHT_GREEN] = u.ccode_to_color("#B8BB26")
+	prefs.ansi_colors[.BRIGHT_YELLOW] = u.ccode_to_color("#FABD2F")
+	prefs.ansi_colors[.BRIGHT_BLUE] = u.ccode_to_color("#83A598")
+	prefs.ansi_colors[.BRIGHT_MAGENTA] = u.ccode_to_color("#D3869B")
+	prefs.ansi_colors[.BRIGHT_CYAN] = u.ccode_to_color("#8EC07C")
+	prefs.ansi_colors[.BRIGHT_WHITE] = u.ccode_to_color("#FBF1C7")
 
 	return prefs
 }
