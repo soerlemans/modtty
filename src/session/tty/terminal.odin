@@ -379,19 +379,31 @@ viewport_get_cell :: proc(
 ) {
 	adjusted_cell_pos := cell_pos
 
-	if term.scrollback_index > 0 {
-		if len(term.scrollback) > 0 {
-			idx := i32(term.scrollback_index)
-			if adjusted_cell_pos.row > idx {
-				adjusted_cell_pos.row -= i32(term.scrollback_index)
-				vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
-			} else {
-				cell^ = term.scrollback[term.scrollback_index].cells[adjusted_cell_pos.col]
-			}
-			return
-		}
+	// Scroll back handling.
+	if len(term.scrollback) > 0 && term.scrollback_index > 0 {
+		idx := i32(term.scrollback_index)
+		if adjusted_cell_pos.row > idx {
+			adjusted_cell_pos.row -= i32(term.scrollback_index)
+			vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
+		} else {
+			sb_row := term.scrollback_index - int(adjusted_cell_pos.row)
+			sb_col := adjusted_cell_pos.col
 
+				row_len := len(term.scrollback)
+				if sb_row < row_len {
+					col_len := len(term.scrollback[sb_row].cells)
+
+					if int(sb_col) < col_len {
+							cell^ = term.scrollback[sb_row].cells[sb_col]
+							return
+					}
+				}
+				cell^ = vterm.VTermScreenCell{}
+		}
+		return
 	}
+
+	// Fetch directly from screen.
 	vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
 }
 

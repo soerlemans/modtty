@@ -169,16 +169,14 @@ main :: proc() {
 				running = false
 
 			case .MOUSE_WHEEL:
-				log.debugf("event wheel y %v", event.wheel.y)
 				if event.wheel.y > 0 {
 					tty.terminal_scroll_up(sesh.term)
 				} else {
 					tty.terminal_scroll_down(sesh.term)
 				}
 
-				log.debugf("scrollback index %v", sesh.term.scrollback_index)
-
 			case .KEY_DOWN:
+				tty.terminal_scroll_reset(sesh.term)
 				handle_keybind(sesh, event)
 
 			case .TEXT_INPUT:
