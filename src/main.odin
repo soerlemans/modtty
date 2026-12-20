@@ -17,11 +17,17 @@ import scr "scripting"
 
 import r "render"
 import s "session"
+import ipc "session/ipc"
 import ml "session/modeline"
 import p "session/preferences"
 import tty "session/tty"
 import t "types"
 import u "util"
+
+// TODO: mainly need to cleanup some of the rendering stuff cause it looks unkept.
+// Also just in general I need to think more cleanly about overal arch.
+// And how to keep everything performant as the whole design is kind of bolted on.
+// As PTY's are absolutely ancient.
 
 FpsContext :: struct {
 	fps:         f32,
@@ -134,44 +140,16 @@ main :: proc() {
 	context.logger = log.create_console_logger(log_level)
 	defer log.destroy_console_logger(context.logger)
 
-	log.debug("DEBUG logging enabled!")
-
-	// TODO: Move session init and destruction into a single place.
-	sesh: s.Session
-
-	// Set preferences to defaults.
-	sesh.prefs = p.default_preferences()
-	defer free(sesh.prefs)
-
-	// Initialize modeline.
-	sesh.modeline = ml.modeline_init()
-	defer ml.modeline_free(sesh.modeline)
-
-	// For now we pick 800x600 as default size.
+	// For now we pick 800x600 as default window size.
 	win_w := i32(800)
 	win_h := i32(600)
-	log.debugf("WinDim: %dx%d", win_w, win_h)
 
-	// Libvterm setup
-	cols, rows: i32 = 80, 24 // Defaults.
-	state: tty.TerminalStatus
-	sesh.term, state = tty.terminal_init(rows, cols)
-	if state != .OK {
-		fmt.println("Failed to init Terminal!")
-		return
-	}
-	defer tty.terminal_free(sesh.term)
-
-	// Initialize scripting backend.
-	sesh.env = scr.init_scripting(&sesh)
-	defer scr.deinit_scripting()
-
-	// Initialize SDL3/TTF with window, etc.
-	sesh.render_ctx = r.render_ctx_init(win_w, win_h, sesh.prefs)
-	if sesh.render_ctx == nil {
+	sesh := s.session_init(win_w, win_h)
+	if sesh == nil {
+		log.error("Could not init terminal session!")
 		os.exit(1)
 	}
-	defer r.render_ctx_destroy(sesh.render_ctx)
+	defer s.session_destroy(sesh)
 
 	// Event loop.
 	fps_ctx := FpsContext{60.0, u.ccode_to_color("#4ADE80"), 0, sdl.GetTicks()}
@@ -191,7 +169,7 @@ main :: proc() {
 				running = false
 
 			case .KEY_DOWN:
-				handle_keybind(&sesh, event)
+				handle_keybind(sesh, event)
 
 			case .TEXT_INPUT:
 				text_ptr := event.text.text
@@ -216,14 +194,8 @@ main :: proc() {
 			}
 		}
 
-		sdl.SetRenderDrawColor(
-			sesh.render_ctx.renderer,
-			sesh.prefs.bg_color.r,
-			sesh.prefs.bg_color.g,
-			sesh.prefs.bg_color.b,
-			sesh.prefs.bg_color.a,
-		)
-		sdl.RenderClear(sesh.render_ctx.renderer)
+		s.poll_shell_ipc(sesh)
+		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)
 		ml.render_modeline(
@@ -247,5 +219,6 @@ main :: proc() {
 		}
 
 		sdl.RenderPresent(sesh.render_ctx.renderer)
+		free_all(context.temp_allocator) // Clear all temp allocations.
 	}
 }

@@ -19,6 +19,7 @@ import unix "../../ffi/unix"
 import vterm "../../ffi/vterm"
 
 import render "../../render"
+import ipc "../ipc"
 import p "../preferences"
 
 READ_BUF_SIZE :: 4096
@@ -27,7 +28,6 @@ TerminalStatus :: enum {
 	OK,
 	FAIL,
 }
-
 
 PollStatus :: enum {
 	OK,
@@ -45,7 +45,6 @@ Terminal :: struct {
 	vt_state:       ^vterm.VTermState,
 	vt_screen:      ^vterm.VTermScreen,
 	pty_fd:         posix.FD,
-	ipc_server:     ^IpcServer,
 	read_buf:       [READ_BUF_SIZE]u8,
 	poll_fds:       [1]posix.pollfd,
 	rows:           c.int,
@@ -127,7 +126,7 @@ on_settermprop :: proc "c" (prop: vterm.VTermProp, val: ^vterm.VTermValue, user:
 
 on_bell :: proc "c" (user: rawptr) -> c.int {
 	term := cast(^Terminal)user
-	term.bell_rung = true // Trigger visual flash or audio chime
+	term.bell_rung = true // Trigger visual flash or audio chime.
 	return 1
 }
 
@@ -203,16 +202,15 @@ VTERM_CALLBACKS := vterm.VTermScreenCallbacks {
 }
 
 // Child process which spawns the shell.
-shell_process :: proc(ipc: ^IpcServer) {
+shell_process :: proc(tun: ^ipc.IpcTunnel) {
 	posix.setenv("TERM", "xterm-256color", true)
-	posix.setenv("MODTTY_SOCKET", ipc.path, true)
+	if tun != nil {
+		posix.setenv("MODTTY_SOCKET", tun.path, true)
+	}
 
 	term := libc.getenv("TERM")
 	shell := libc.getenv("SHELL")
 
-	// Easier to debug then ZSH for now.
-	// posix.setenv("PS1", "~ ", true)
-	// shell = cstring("/bin/sh")
 	if len(shell) == 0 {
 		shell = cstring("/bin/sh")
 	}
@@ -220,7 +218,11 @@ shell_process :: proc(ipc: ^IpcServer) {
 	when ODIN_DEBUG {
 		log.infof("TERM=%s", term)
 		log.infof("SHELL=%s", shell)
-		log.infof("MODTTY=%s", ipc.path)
+		if tun != nil {
+			log.infof("MODTTY=%s", tun.path)
+		} else {
+			log.warn("MODTTY unset not ipc shell intergration!")
+		}
 	}
 
 	res := posix.execlp(shell, shell, nil)
@@ -231,7 +233,7 @@ shell_process :: proc(ipc: ^IpcServer) {
 	os.exit(0)
 }
 
-pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
+pty_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel) -> posix.FD {
 	// PTY setup.
 	pty_fd: posix.FD = -1
 	ws := sys_u.winsize {
@@ -248,7 +250,7 @@ pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
 
 	// Child process flow launches shell.
 	if pid == 0 {
-		shell_process(ipc)
+		shell_process(tun)
 	}
 
 	// Set master PTY non-blocking so we can poll it cleanly in the UI loop
@@ -258,53 +260,6 @@ pty_init :: proc(rows, cols: i32, ipc: ^IpcServer) -> posix.FD {
 	posix.fcntl(pty_fd, .SETFL, flags | O_NONBLOCK, 0)
 
 	return pty_fd
-}
-
-terminal_init :: proc(rows, cols: i32) -> (^Terminal, TerminalStatus) {
-	term := new(Terminal)
-
-	// IPC setup.
-	ipc := ipc_init(os.get_pid())
-	if ipc == nil {
-		free(term)
-		log.error("Shell IPC setup failed")
-		os.exit(1)
-	}
-
-	// PTY setup.
-	pfd := pty_init(rows, cols, ipc)
-	if pfd < 0 {
-		free(term)
-		log.errorf("Failed to init PTY: %d", pfd)
-		os.exit(1)
-	}
-
-	// Init members.
-	term.pty_fd = pfd
-	term.ipc_server = ipc
-	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
-	term.rows = rows
-	term.cols = cols
-	term.max_scrollback = 10000
-
-
-	term.vt = vterm.vterm_new(rows, cols)
-	if term.vt == nil do return nil, .FAIL
-
-	vterm.vterm_set_utf8(term.vt, 1)
-
-	// Make callbacks reregister due to UTF-8 encoding change.
-	term.vt_state = vterm.vterm_obtain_state(term.vt)
-	vterm.vterm_state_reset(term.vt_state, 1)
-
-	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
-	vterm.vterm_screen_reset(term.vt_screen, 1)
-
-	// Set callbacks.
-	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
-	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
-
-	return term, .OK
 }
 
 resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
@@ -512,7 +467,46 @@ render_terminal :: proc(
 	}
 }
 
-terminal_free :: proc(term: ^Terminal) {
+terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
+	term := new(Terminal)
+
+	// PTY setup.
+	pfd := pty_init(rows, cols, tun)
+	if pfd < 0 {
+		free(term)
+		log.errorf("Failed to init PTY: %d", pfd)
+		os.exit(1)
+	}
+
+	// Init members.
+	term.pty_fd = pfd
+	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
+	term.rows = rows
+	term.cols = cols
+	term.max_scrollback = 10000
+
+
+	term.vt = vterm.vterm_new(rows, cols)
+	if term.vt == nil do return nil, .FAIL
+
+	vterm.vterm_set_utf8(term.vt, 1)
+
+	// Make callbacks reregister due to UTF-8 encoding change.
+	term.vt_state = vterm.vterm_obtain_state(term.vt)
+	vterm.vterm_state_reset(term.vt_state, 1)
+
+	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
+	vterm.vterm_screen_reset(term.vt_screen, 1)
+
+	// Set callbacks.
+	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
+	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
+
+	return term, .OK
+}
+
+
+terminal_destroy :: proc(term: ^Terminal) {
 	if term == nil do return
 
 	if term.vt != nil {
@@ -526,8 +520,6 @@ terminal_free :: proc(term: ^Terminal) {
 	if term.pty_fd > -1 {
 		posix.close(term.pty_fd)
 	}
-
-	ipc_free(term.ipc_server)
 
 	free(term)
 }

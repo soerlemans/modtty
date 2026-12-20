@@ -13,9 +13,11 @@ import "core:time"
 
 import sdl "vendor:sdl3"
 
+CCODE_LEN :: 7
+
 // Parser a color code like #2E3440 into a fcolor.
 ccode_to_fcolor :: proc(ccode: string) -> sdl.FColor {
-	assert(len(ccode) == 7, "Color code must be 7 long (#RRGGBB hexstring)!")
+	assert(len(ccode) == CCODE_LEN, "Color code must be 7 long (#RRGGBB hexstring)!")
 	assert(ccode[0] == '#', "Color code must start with #!")
 
 	bytes, ok := hex.decode(transmute([]u8)ccode[1:])
@@ -35,7 +37,7 @@ ccode_to_fcolor :: proc(ccode: string) -> sdl.FColor {
 }
 
 ccode_to_color :: proc(ccode: string) -> sdl.Color {
-	assert(len(ccode) == 7, "Color code must be 7 long (#RRGGBB hexstring)!")
+	assert(len(ccode) == CCODE_LEN, "Color code must be 7 long (#RRGGBB hexstring)!")
 	assert(ccode[0] == '#', "Color code must start with #!")
 
 	bytes, ok := hex.decode(transmute([]u8)ccode[1:])
