@@ -96,56 +96,6 @@
       (if (= (props :priority) 700) 10 700)))
   (string "prio: " (props :priority)))
 
-#(var- cached-git-status "")
-#(var- cached-git-root "")
-#
-#(defn- parse-git-snapshot [raw]
-#  (when (and raw (not (empty? raw)))
-#    (def lines (string/split "\n" raw))
-#    (when (>= (length lines) 4)
-#      (def branch (string/trim (get lines 0)))
-#      (def ahead (or (scan-number (string/trim (get lines 1))) 0))
-#      (def unstaged (or (scan-number (string/trim (get lines 2))) 0))
-#      (def behind-base (or (scan-number (string/trim (get lines 3))) 0))
-#      (when (not (empty? branch))
-#        (def base (config :git-base-branch))
-#        (def push-part (if (> ahead 0) (string " ↑" ahead) ""))
-#        (def dirty-part (if (> unstaged 0) (string " ~" unstaged) ""))
-#        (def behind-part
-#          (if (and (not= branch base) (> behind-base 0))
-#            (string " ↓" behind-base " " base)
-#            ""))
-#        (string "[" branch push-part dirty-part behind-part "]")))))
-#
-#(defn- git-cb [_]
-#  (def cwd (shell-cwd))
-#  (def root (find-git-root cwd))
-#  (if (not root)
-#    (do
-#      (set cached-git-status "")
-#      (set cached-git-root "")
-#      "")
-#    (do
-#      (def cache-path (config :git-cache))
-#      (def qroot (shell-quote root))
-#      (def base (shell-quote (config :git-base-branch)))
-#      (def cmd
-#        (string
-#          "b=$(git -C " qroot " symbolic-ref --short --quiet HEAD || git -C " qroot " rev-parse --short HEAD 2>/dev/null); "
-#          "ahead=$(git -C " qroot " rev-list --count @{u}..HEAD 2>/dev/null || echo 0); "
-#          "unstaged=$(git -C " qroot " diff --name-only 2>/dev/null | wc -l | tr -d ' '); "
-#          "behind_base=$(git -C " qroot " rev-list --count HEAD.." base " 2>/dev/null || echo 0); "
-#          "printf '%s\\n%s\\n%s\\n%s\\n' \"$b\" \"$ahead\" \"$unstaged\" \"$behind_base\""))
-#      (kick-async-file cmd cache-path)
-#      (def formatted (parse-git-snapshot (read-trimmed-file cache-path)))
-#      (if formatted
-#        (do
-#          (set cached-git-status formatted)
-#          (set cached-git-root root))
-#        (when (not= root cached-git-root)
-#          (set cached-git-status "")))
-#      cached-git-status)))
-
 (var- cached-git-status "")
 (var- cached-git-root "")
 
