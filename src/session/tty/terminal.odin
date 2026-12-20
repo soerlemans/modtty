@@ -41,27 +41,27 @@ ScrollbackLine :: struct {
 }
 
 Terminal :: struct {
-	vt:             ^vterm.VTerm,
-	vt_state:       ^vterm.VTermState,
-	vt_screen:      ^vterm.VTermScreen,
-	pty_fd:         posix.FD,
-	read_buf:       [READ_BUF_SIZE]u8,
-	poll_fds:       [1]posix.pollfd,
-	rows:           c.int,
-	cols:           c.int,
+	vt:               ^vterm.VTerm,
+	vt_state:         ^vterm.VTermState,
+	vt_screen:        ^vterm.VTermScreen,
+	pty_fd:           posix.FD,
+	read_buf:         [READ_BUF_SIZE]u8,
+	poll_fds:         [1]posix.pollfd,
+	rows:             c.int,
+	cols:             c.int,
 
 	// Rendering & UI state updated by callbacks.
 	// TODO: Move to separate struct.
-	dirty:          bool,
-	cursor_pos:     vterm.VTermPos,
-	cursor_visible: bool,
-	title:          string,
-	bell_rung:      bool,
+	dirty:            bool,
+	cursor_pos:       vterm.VTermPos,
+	cursor_visible:   bool,
+	title:            string,
+	bell_rung:        bool,
 
 	// Bounded scrollback history (e.g., ring buffer of up to 10,000 lines)
-	scrollback:     [dynamic]ScrollbackLine,
+	scrollback:       [dynamic]ScrollbackLine,
 	scrollback_index: int,
-	max_scrollback: int,
+	max_scrollback:   int,
 }
 
 // Sends keystrokes and terminal query responses back to shell.
@@ -270,6 +270,8 @@ resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref
 	cols := int(win_w / font_w)
 	rows := int(available_h / font_h)
 
+	// TODO: Test absolute minimum if this works properly and doesnt break anything.
+	// Absolute minimum.
 	if cols < 10 {cols = 10}
 	if rows < 5 {rows = 5}
 
@@ -285,9 +287,12 @@ resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref
 	}
 	unix.ioctl(i32(term.pty_fd), unix.TIOCSWINSZ, &ws)
 }
+
+// Drawing terminal:
 // Draw our cursor.
 draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
-	// TODO: Use a specific color or have it configurable?
+	// TODO: Use a specific color or have it configurable, which color or form the the cursor is?
+	// For now just default to block as its superior.
 
 	// Draw a semi-transparent or solid white cursor box.
 	sdl.SetRenderDrawColor(renderer, 200, 200, 200, 200)
@@ -366,6 +371,30 @@ override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	}
 }
 
+// Will either fetch from the current vterm screen, or fetch cell from scrollback buffer.
+viewport_get_cell :: proc(
+	term: ^Terminal,
+	cell_pos: vterm.VTermPos,
+	cell: ^vterm.VTermScreenCell,
+) {
+	adjusted_cell_pos := cell_pos
+
+	if term.scrollback_index > 0 {
+		if len(term.scrollback) > 0 {
+			idx := i32(term.scrollback_index)
+			if adjusted_cell_pos.row > idx {
+				adjusted_cell_pos.row -= i32(term.scrollback_index)
+				vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
+			} else {
+				cell^ = term.scrollback[term.scrollback_index].cells[adjusted_cell_pos.col]
+			}
+			return
+		}
+
+	}
+	vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
+}
+
 render_terminal :: proc(
 	term: ^Terminal,
 	render_ctx: ^render.RenderContext,
@@ -389,7 +418,7 @@ render_terminal :: proc(
 				row = row,
 				col = col,
 			}
-			vterm.vterm_screen_get_cell(term.vt_screen, cell_pos, &cell)
+			viewport_get_cell(term, cell_pos, &cell)
 
 			// Enforce our set background color.
 			override_indexed_color(&cell.fg, prefs)
@@ -428,6 +457,31 @@ render_terminal :: proc(
 	}
 }
 
+// Scrolling:
+terminal_scroll_up :: proc(term: ^Terminal, step: int = 1) {
+	if len(term.scrollback) > 0 {
+		if term.scrollback_index < (len(term.scrollback) - step) {
+			term.scrollback_index += step
+		}
+	}
+}
+
+terminal_scroll_down :: proc(term: ^Terminal, step: int = 1) {
+	if term.scrollback_index > step {
+		term.scrollback_index -= step
+	} else {
+		term.scrollback_index = 0
+	}
+}
+
+// Call when a character is sent.
+terminal_scroll_reset :: proc(term: ^Terminal) {
+	if term.scrollback_index > 0 {
+		term.scrollback_index = 0
+	}
+}
+
+// Init:
 terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
 	term := new(Terminal)
 
@@ -468,7 +522,6 @@ terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal,
 
 	return term, .OK
 }
-
 
 terminal_destroy :: proc(term: ^Terminal) {
 	if term == nil do return

@@ -10,9 +10,9 @@ import "core:sys/posix"
 import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
+import vterm "../ffi/vterm"
 import p "../session/preferences"
 import t "../types"
-import vterm "../ffi/vterm"
 
 RenderContext :: struct {
 	font:        ^ttf.Font,
