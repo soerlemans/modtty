@@ -389,16 +389,16 @@ viewport_get_cell :: proc(
 			sb_row := term.scrollback_index - int(adjusted_cell_pos.row)
 			sb_col := adjusted_cell_pos.col
 
-				row_len := len(term.scrollback)
-				if sb_row < row_len {
-					col_len := len(term.scrollback[sb_row].cells)
+			row_len := len(term.scrollback)
+			if sb_row < row_len {
+				col_len := len(term.scrollback[sb_row].cells)
 
-					if int(sb_col) < col_len {
-							cell^ = term.scrollback[sb_row].cells[sb_col]
-							return
-					}
+				if int(sb_col) < col_len {
+					cell^ = term.scrollback[sb_row].cells[sb_col]
+					return
 				}
-				cell^ = vterm.VTermScreenCell{}
+			}
+			cell^ = vterm.VTermScreenCell{}
 		}
 		return
 	}
