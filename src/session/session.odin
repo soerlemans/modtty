@@ -109,7 +109,5 @@ poll_shell_ipc :: proc(sesh: ^Session) {
 
 		cmd_str := t.as_string(&cmd_buf)
 		i.update_cmd(sesh.sh_props, cmd_str)
-
-		log.infof("IPC CWD: %v, CMD %v", cmd_str, cwd_str)
 	}
 }

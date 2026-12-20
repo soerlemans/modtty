@@ -18,9 +18,9 @@ function _modtty_send_json {
 _modtty_in_hook=0
 
 function _modtty_preexec {
-  # Skip when interactive prompt is not active or while inside our own hook
+  # Skip when interactive prompt is not active or while inside our own hook.
   [[ -n "${COMP_LINE:-}" || "${_modtty_in_hook}" -eq 1 ]] && return 0
-  # Skip firing on the PROMPT_COMMAND itself
+  # Skip firing on the PROMPT_COMMAND itself.
   [[ "$BASH_COMMAND" == "$PROMPT_COMMAND" ]] && return 0
 
   _modtty_in_hook=1
@@ -50,7 +50,7 @@ function _modtty_precmd {
 function _modtty_install_debug_trap {
   local existing
   existing="$(trap -p DEBUG)"
-  # Extract command between outer single quotes if present
+  # Extract command between outer single quotes if present.
   existing="${existing#trap -- \'}"
   existing="${existing%\' DEBUG}"
 

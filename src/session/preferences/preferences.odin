@@ -72,7 +72,7 @@ preferences_init :: proc() -> ^Preferences {
 	prefs.fg_color = u.ccode_to_color("#EBDBB2")
 	prefs.bg_color = u.ccode_to_color("#32302F")
 
-	prefs.modeline_fg = u.ccode_to_color("#A89984")
+	prefs.modeline_fg = u.ccode_to_color("#FBF1C7")
 	prefs.modeline_bg = u.ccode_to_color("#3C3836")
 	prefs.modeline_height = MODELINE_HEIGHT
 

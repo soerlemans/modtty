@@ -60,6 +60,7 @@ Terminal :: struct {
 
 	// Bounded scrollback history (e.g., ring buffer of up to 10,000 lines)
 	scrollback:     [dynamic]ScrollbackLine,
+	scrollback_index: int,
 	max_scrollback: int,
 }
 
@@ -329,6 +330,7 @@ draw_glyph :: proc(
 	sdl.RenderTexture(renderer, texture, nil, &dst_rect)
 }
 
+// Draw our cursor.
 draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
 	// Draw a semi-transparent or solid white cursor box.
 	sdl.SetRenderDrawColor(renderer, 200, 200, 200, 200)
@@ -341,6 +343,7 @@ draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
 	sdl.RenderFillRect(renderer, &rect)
 }
 
+// Check if the terminal has any new data we need to write to libvterm to handle.
 poll_terminal :: proc(term: ^Terminal) -> PollStatus {
 	WAIT_MS :: 20
 
@@ -419,8 +422,8 @@ render_terminal :: proc(
 	CELL_W := f32(render.font_w)
 	CELL_H := f32(render.font_h)
 
-	// 1. Draw the solid background rectangle for every cell first
-	//    (so wide glyphs or antialiasing don't bleed across cell borders)
+	// Draw the solid background rectangle for every cell first.
+	// (so wide glyphs or antialiasing don't bleed across cell borders).
 	for row in 0 ..< term.rows {
 		col: i32 = 0
 		for col < term.cols {
@@ -431,11 +434,11 @@ render_terminal :: proc(
 			}
 			vterm.vterm_screen_get_cell(term.vt_screen, cell_pos, &cell)
 
-			// Enforce our set background color
+			// Enforce our set background color.
 			override_indexed_color(&cell.fg, prefs)
 			override_bg_color(&cell.bg, prefs)
 
-			// Convert indexed/default colors into concrete RGB
+			// Convert indexed/default colors into concrete RGB.
 			vterm.vterm_screen_convert_color_to_rgb(term.vt_screen, &cell.fg)
 			vterm.vterm_screen_convert_color_to_rgb(term.vt_screen, &cell.bg)
 
@@ -451,7 +454,7 @@ render_terminal :: proc(
 
 			draw_rect(renderer, px_x, px_y, f32(width) * CELL_W, CELL_H, bg)
 
-			// 2. Draw the glyph if the cell is not empty (`chars[0] == 0` means space/blank)
+			// Draw the glyph if the cell is not empty (`chars[0] == 0` means space/blank).
 			if cell.chars[0] != 0 {
 				draw_glyph(render_ctx, rune(cell.chars[0]), px_x, px_y, fg, CELL_W, CELL_H)
 			}
@@ -481,8 +484,11 @@ terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal,
 	// Init members.
 	term.pty_fd = pfd
 	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
+
 	term.rows = rows
 	term.cols = cols
+
+	term.scrollback_index = 0
 	term.max_scrollback = 10000
 
 
