@@ -234,6 +234,7 @@ shell_process :: proc(tun: ^ipc.IpcTunnel) {
 	os.exit(0)
 }
 
+// Fork PTY and setup child process/PTY.
 pty_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel) -> posix.FD {
 	// PTY setup.
 	pty_fd: posix.FD = -1
@@ -263,6 +264,7 @@ pty_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel) -> posix.FD {
 	return pty_fd
 }
 
+// Resize terminal tell libvterm to resize and send TIOCSWINSZ via ioctl.
 resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
 	available_h := win_h - pref.modeline_height
 	cols := int(win_w / font_w)
@@ -283,55 +285,10 @@ resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref
 	}
 	unix.ioctl(i32(term.pty_fd), unix.TIOCSWINSZ, &ws)
 }
-
-
-draw_rect :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32, color: vterm.VTermColor) {
-	sdl.SetRenderDrawColor(renderer, color.rgb.red, color.rgb.green, color.rgb.blue, 255)
-	rect := sdl.FRect {
-		x = x,
-		y = y,
-		w = w,
-		h = h,
-	}
-	sdl.RenderFillRect(renderer, &rect)
-}
-
-draw_glyph :: proc(
-	render_ctx: ^render.RenderContext,
-	r: rune,
-	px_x, px_y: f32,
-	fg: vterm.VTermColor,
-	cell_w, cell_h: f32,
-) {
-	// Skip drawing if it's an empty space or null character
-	if r == 0 || r == ' ' do return
-
-	sdl_color := sdl.Color{fg.rgb.red, fg.rgb.green, fg.rgb.blue, 255}
-
-	// Rasterize the single rune into an SDL surface using SDL_ttf
-	font := render_ctx.font
-	renderer := render_ctx.renderer
-	surface := ttf.RenderGlyph_Blended(font, u32(r), sdl_color)
-	if surface == nil do return
-	defer sdl.DestroySurface(surface)
-
-	// Convert the surface to an SDL texture for rendering
-	texture := sdl.CreateTextureFromSurface(renderer, surface)
-	if texture == nil do return
-	defer sdl.DestroyTexture(texture)
-
-	dst_rect := sdl.FRect {
-		x = px_x,
-		y = px_y,
-		w = cell_w,
-		h = cell_h,
-	}
-
-	sdl.RenderTexture(renderer, texture, nil, &dst_rect)
-}
-
 // Draw our cursor.
 draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
+	// TODO: Use a specific color or have it configurable?
+
 	// Draw a semi-transparent or solid white cursor box.
 	sdl.SetRenderDrawColor(renderer, 200, 200, 200, 200)
 	rect := sdl.FRect {
@@ -452,11 +409,12 @@ render_terminal :: proc(
 			px_x := f32(col) * CELL_W
 			px_y := f32(row) * CELL_H
 
-			draw_rect(renderer, px_x, px_y, f32(width) * CELL_W, CELL_H, bg)
+			// Draw background.
+			render.draw_rect(renderer, px_x, px_y, f32(width) * CELL_W, CELL_H, bg)
 
 			// Draw the glyph if the cell is not empty (`chars[0] == 0` means space/blank).
 			if cell.chars[0] != 0 {
-				draw_glyph(render_ctx, rune(cell.chars[0]), px_x, px_y, fg, CELL_W, CELL_H)
+				render.draw_glyph(render_ctx, rune(cell.chars[0]), px_x, px_y, fg, CELL_W, CELL_H)
 			}
 
 			col += width

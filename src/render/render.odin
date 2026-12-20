@@ -12,12 +12,60 @@ import ttf "vendor:sdl3/ttf"
 
 import p "../session/preferences"
 import t "../types"
+import vterm "../ffi/vterm"
 
 RenderContext :: struct {
 	font:        ^ttf.Font,
 	renderer:    ^sdl.Renderer,
 	text_engine: ^ttf.TextEngine,
 	window:      ^sdl.Window,
+}
+
+// Helper function for drawing a filled rectangle.
+draw_rect :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32, color: vterm.VTermColor) {
+	sdl.SetRenderDrawColor(renderer, color.rgb.red, color.rgb.green, color.rgb.blue, 255)
+	rect := sdl.FRect {
+		x = x,
+		y = y,
+		w = w,
+		h = h,
+	}
+	sdl.RenderFillRect(renderer, &rect)
+}
+
+// Helper function for drawing a gliph.
+draw_glyph :: proc(
+	render_ctx: ^RenderContext,
+	glyph: rune,
+	px_x, px_y: f32,
+	fg: vterm.VTermColor,
+	cell_w, cell_h: f32,
+) {
+	// Skip drawing if it's an empty space or null character
+	if glyph == 0 || glyph == ' ' do return
+
+	sdl_color := sdl.Color{fg.rgb.red, fg.rgb.green, fg.rgb.blue, 255}
+
+	// Rasterize the single rune into an SDL surface using SDL_ttf
+	font := render_ctx.font
+	renderer := render_ctx.renderer
+	surface := ttf.RenderGlyph_Blended(font, u32(glyph), sdl_color)
+	if surface == nil do return
+	defer sdl.DestroySurface(surface)
+
+	// Convert the surface to an SDL texture for rendering
+	texture := sdl.CreateTextureFromSurface(renderer, surface)
+	if texture == nil do return
+	defer sdl.DestroyTexture(texture)
+
+	dst_rect := sdl.FRect {
+		x = px_x,
+		y = px_y,
+		w = cell_w,
+		h = cell_h,
+	}
+
+	sdl.RenderTexture(renderer, texture, nil, &dst_rect)
 }
 
 render_text_string :: proc(ctx: ^RenderContext, text: string, x, y: f32, color: sdl.Color) {
