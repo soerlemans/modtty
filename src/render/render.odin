@@ -14,6 +14,21 @@ import vterm "../ffi/vterm"
 import p "../session/preferences"
 import t "../types"
 
+// TODO: Use 
+GlyphEntry :: struct {
+	src: sdl.FRect, // Where this glyph lives in the atlas texture.
+}
+
+GlyphAtlas :: struct {
+	texture:  ^sdl.Texture,
+	width:    i32,
+	height:   i32,
+	cursor_x: i32, // Simple shelf packer.
+	cursor_y: i32,
+	row_h:    i32,
+	glyphs:   map[rune]GlyphEntry,
+}
+
 RenderContext :: struct {
 	font:        ^ttf.Font,
 	renderer:    ^sdl.Renderer,
