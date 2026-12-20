@@ -60,6 +60,6 @@ cell_props_interval_ms :: proc(cell: ^ModelineCell) -> u64 {
 	if j.janet_istype(val, .JANET_NUMBER) == false {
 		return PROPS_DEFAULT_INTERVAL_MS
 	}
-
-	return u64(j.janet_unwrap_integer(val))
+	interval := j.janet_unwrap_integer(val)
+	return u64(max(interval, 0))
 }
