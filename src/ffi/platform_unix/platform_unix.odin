@@ -1,4 +1,4 @@
-package unix
+package platfom_unix
 
 import "core:c"
 import "core:sys/posix"

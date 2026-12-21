@@ -15,7 +15,7 @@ import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
 import sys_u "../../ffi/sys_util"
-import unix "../../ffi/unix"
+import punix "../../ffi/platform_unix"
 import vterm "../../ffi/vterm"
 
 import render "../../render"
@@ -279,13 +279,13 @@ resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref
 	vterm.vterm_set_size(term.vt, c.int(rows), c.int(cols))
 
 	// Notify the kernel PTY of the new dimensions.
-	ws := unix.winsize {
+	ws := punix.winsize {
 		ws_row    = u16(rows),
 		ws_col    = u16(cols),
 		ws_xpixel = u16(win_w),
 		ws_ypixel = u16(win_h),
 	}
-	unix.ioctl(i32(term.pty_fd), unix.TIOCSWINSZ, &ws)
+	punix.ioctl(i32(term.pty_fd), punix.TIOCSWINSZ, &ws)
 }
 
 // Drawing terminal:

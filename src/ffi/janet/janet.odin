@@ -196,11 +196,18 @@ foreign libjanet {
 	janet_wrap_boolean :: proc "c" (val: c.bool) -> Janet ---
 	janet_wrap_string :: proc "c" (s: JanetString) -> Janet ---
 	janet_wrap_keyword :: proc "c" (sym: JanetKeyword) -> Janet ---
-  janet_wrap_function :: proc "c" (fn: ^JanetFunction) -> Janet ---
-  janet_wrap_cfunction :: proc "c" (fn: JanetCFunction) -> Janet ---
+  	janet_wrap_function :: proc "c" (fn: ^JanetFunction) -> Janet ---
+  	janet_wrap_cfunction :: proc "c" (fn: JanetCFunction) -> Janet ---
 	janet_wrap_table :: proc "c" (x: ^JanetTable) -> Janet ---
 	janet_wrap_pointer :: proc "c" (x: rawptr) -> Janet ---
-	janet_wrap_integer :: proc "c" (x: c.int) -> Janet ---
+	// janet_wrap_integer :: proc "c" (x: c.int) -> Janet ---
+	
+	when ODIN_OS != .Darwin {
+        janet_wrap_integer :: proc(x: c.int) -> Janet ---
+    }
+	
+	// TODO: Figure out.
+    // janet_nanbox_from_double :: proc(d: f64) -> Janet ---
 
 	// Unwrap:
 	janet_unwrap_integer :: proc "c" (x: Janet) -> i32 ---
@@ -220,6 +227,12 @@ foreign libjanet {
 	// Error:
   janet_panic         :: proc "c" (format: cstring) ---
   janet_panicf         :: proc "c" (format: cstring, #c_vararg args: ..any) ---
+}
+
+when ODIN_OS == .Darwin {
+    janet_wrap_integer :: proc "c" (x: i32) -> Janet {
+        return janet_wrap_number(f64(x))
+    }
 }
 
 // Janet helpers.
