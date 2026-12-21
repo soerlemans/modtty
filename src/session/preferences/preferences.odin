@@ -20,7 +20,8 @@ import u "../../util"
 when ODIN_OS == .Linux {
 	FONT_SYSTEM_DEFAULT :: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 } else when ODIN_OS == .Darwin {
-	FONT_SYSTEM_DEFAULT :: "/System/Library/Fonts/Supplemental/Courier New.ttf"
+	// FONT_SYSTEM_DEFAULT :: "/System/Library/Fonts/Supplemental/Courier New.ttf"
+	FONT_SYSTEM_DEFAULT :: "/System/Library/Fonts/Supplemental/Andale Mono.ttf"
 }
 FONT_SIZE :: 15.0
 MODELINE_HEIGHT :: 24.0
