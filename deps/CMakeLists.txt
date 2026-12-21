@@ -56,10 +56,6 @@ add_library(janet STATIC
     ${janet_SOURCE_DIR}/build/c/janet.c
 )
 
-target_compile_definitions(janet 
-    PUBLIC JANET_NO_NANBOX
-)
-
 target_include_directories(janet PUBLIC
     ${janet_SOURCE_DIR}/src/include
     ${janet_SOURCE_DIR}/src/conf

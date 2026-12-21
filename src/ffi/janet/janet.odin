@@ -229,6 +229,7 @@ foreign libjanet {
   janet_panicf         :: proc "c" (format: cstring, #c_vararg args: ..any) ---
 }
 
+// JANET_NANBOX fixes.
 when ODIN_OS == .Darwin {
     janet_wrap_integer :: proc "c" (x: i32) -> Janet {
         return janet_wrap_number(f64(x))
