@@ -14,8 +14,8 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
-import sys_u "../../ffi/sys_util"
 import punix "../../ffi/platform_unix"
+import sys_u "../../ffi/sys_util"
 import vterm "../../ffi/vterm"
 
 import render "../../render"

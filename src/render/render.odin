@@ -14,7 +14,7 @@ import vterm "../ffi/vterm"
 import p "../session/preferences"
 import t "../types"
 
-// TODO: Use 
+// TODO: Use
 GlyphEntry :: struct {
 	src: sdl.FRect, // Where this glyph lives in the atlas texture.
 }
