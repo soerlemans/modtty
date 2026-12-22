@@ -1,18 +1,8 @@
 #!/usr/bin/env bash
 
-function _modtty_json_escape {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\t'/\\t}"
-  printf '%s' "$s"
-}
 
-function _modtty_send_json {
-  [[ -n "${MODTTY_SOCKET:-}" && -S "$MODTTY_SOCKET" ]] || return 0
-  printf '%s\n' "$1" | nc -U -w 0 "$MODTTY_SOCKET" 2>/dev/null || true
+function _modtty_send_osc {
+  printf '\e]%d;%s\e\\' "${1:?Requires OSC command!}" "${2:?Require OSC payload!}"
 }
 
 _modtty_in_hook=0
@@ -26,10 +16,10 @@ function _modtty_preexec {
   _modtty_in_hook=1
   local raw_cmd="${1:-$BASH_COMMAND}"
   local cmd_first="${raw_cmd%% *}"
-  local cmd_esc cwd_esc
-  cmd_esc="$(_modtty_json_escape "$cmd_first")"
-  cwd_esc="$(_modtty_json_escape "$PWD")"
-  _modtty_send_json "{\"event\":\"preexec\",\"cmd\":\"$cmd_esc\",\"cwd\":\"$cwd_esc\"}"
+  
+  # TODO: Send cmd_first aswell.
+  _modtty_send_osc 7 "${HOSTNAME:-$(hostname)}${PWD}"
+
   _modtty_in_hook=0
 }
 
@@ -37,14 +27,11 @@ function _modtty_precmd {
   local exit_code=$?
   _modeline_in_hook=1
 
-  if [[ "$(trap -p DEBUG)" != *"_modeline_preexec"* ]]; then
-    _modeline_install_debug_trap
-  fi
+  # if [[ "$(trap -p DEBUG)" != *"_modeline_preexec"* ]]; then
+  #   _modeline_install_debug_trap
+  # fi
 
-  local cwd_esc
-  cwd_esc="$(_modeline_json_escape "$PWD")"
-  _modeline_send_json "{\"event\":\"precmd\",\"code\":$exit_code,\"cwd\":\"$cwd_esc\"}"
-  _modeline_in_hook=0
+  _modtty_send_osc 7 "${HOSTNAME:-$(hostname)}${PWD}"
 }
 
 function _modtty_install_debug_trap {

@@ -35,6 +35,10 @@ PollStatus :: enum {
 	PTY_ERROR,
 }
 
+OscCommand :: enum c.int {
+	Cwd = 7,
+}
+
 // Scrollback line stored in your own ring buffer
 ScrollbackLine :: struct {
 	cells: []vterm.VTermScreenCell,
@@ -190,7 +194,7 @@ on_sb_clear :: proc "c" (user: rawptr) -> c.int {
 }
 
 // We never change the callbacks during runtime so its effectively a constant.
-VTERM_CALLBACKS := vterm.VTermScreenCallbacks {
+VTERM_SCREEN_CALLBACKS := vterm.VTermScreenCallbacks {
 	damage      = on_damage,
 	moverect    = on_moverect,
 	movecursor  = on_movecursor,
@@ -200,6 +204,27 @@ VTERM_CALLBACKS := vterm.VTermScreenCallbacks {
 	sb_pushline = on_sb_pushline,
 	sb_popline  = on_sb_popline,
 	sb_clear    = on_sb_clear,
+}
+
+on_osc_fallback :: proc "c" (
+	command: c.int,
+	frag: vterm.VTermStringFragment,
+	user: rawptr,
+) -> c.int {
+	switch OscCommand(command) {
+	case .Cwd:
+		libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
+		return 1
+
+	case:
+	// libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
+
+	}
+	return 0
+}
+
+VTERM_STATE_FALLBACKS := vterm.VTermStateFallbacks {
+	osc = on_osc_fallback,
 }
 
 // Child process which spawns the shell.
@@ -530,7 +555,8 @@ terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal,
 
 	// Set callbacks.
 	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
-	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
+	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_SCREEN_CALLBACKS, term)
+	vterm.vterm_screen_set_unrecognised_fallbacks(term.vt_screen, &VTERM_STATE_FALLBACKS, term)
 
 	return term, .OK
 }

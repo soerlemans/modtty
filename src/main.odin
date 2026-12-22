@@ -202,7 +202,7 @@ main :: proc() {
 			}
 		}
 
-		s.poll_shell_ipc(sesh)
+		// s.poll_shell_ipc(sesh)
 		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)

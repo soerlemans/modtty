@@ -135,7 +135,7 @@ VTermStringFragmentFlags :: bit_field c.size_t {
 }
 
 VTermStringFragment :: struct {
-	str:         cstring,
+	str:         [^]u8,
 	using flags: VTermStringFragmentFlags,
 }
 
@@ -197,6 +197,17 @@ VTermScreenCallbacks :: struct {
 	sb_popline:  proc "c" (cols: c.int, cells: [^]VTermScreenCell, user: rawptr) -> c.int,
 	sb_clear:    proc "c" (user: rawptr) -> c.int,
 }
+
+VTermStateFallbacks :: struct {
+  control: proc "c" (control: u8, user: rawptr) -> c.int,
+  csi: proc "c" (leader: cstring, args: ^c.long, argcount: c.int, intermed: cstring, command: u8, user: rawptr) -> c.int,
+  osc: proc "c" (command: c.int,  frag: VTermStringFragment, user: rawptr) -> c.int,
+  dcs: proc "c" (command: cstring,  commandlen: c.size_t, frag: VTermStringFragment, user: rawptr) -> c.int,
+  apc: proc "c" (frag: VTermStringFragment, user: rawptr) -> c.int,
+  pm: proc "c" (frag: VTermStringFragment, user: rawptr) -> c.int,
+  sos: proc "c" (frag: VTermStringFragment, user: rawptr) -> c.int
+}
+
 /*
 typedef struct {
   int (*putglyph)(VTermGlyphInfo *info, VTermPos pos, void *user);
@@ -214,16 +225,6 @@ typedef struct {
   // ABI-compat only enabled if vterm_state_callbacks_has_premove() is invoked
   int (*premove)(VTermRect dest, void *user);
 } VTermStateCallbacks;
-
-typedef struct {
-  int (*control)(unsigned char control, void *user);
-  int (*csi)(const char *leader, const long args[], int argcount, const char *intermed, char command, void *user);
-  int (*osc)(int command, VTermStringFragment frag, void *user);
-  int (*dcs)(const char *command, size_t commandlen, VTermStringFragment frag, void *user);
-  int (*apc)(VTermStringFragment frag, void *user);
-  int (*pm)(VTermStringFragment frag, void *user);
-  int (*sos)(VTermStringFragment frag, void *user);
-} VTermStateFallbacks;
 */
 
 @(default_calling_convention = "c")
@@ -248,6 +249,10 @@ foreign libvterm {
 	vterm_obtain_screen :: proc(vt: ^VTerm) -> ^VTermScreen ---
 	vterm_screen_reset :: proc(screen: ^VTermScreen, hard: c.int) ---
 	vterm_screen_set_callbacks :: proc(screen: ^VTermScreen, callbacks: ^VTermScreenCallbacks, user: rawptr) ---
+
+    vterm_screen_set_unrecognised_fallbacks :: proc(screen: ^VTermScreen, fallbacks: ^VTermStateFallbacks, user: rawptr) ---
+    vterm_screen_get_unrecognised_fbdata :: proc(screen: ^VTermScreen) -> rawptr ---
+
 	vterm_screen_flush_damage :: proc(screen: ^VTermScreen) ---
 	vterm_screen_get_cell :: proc(screen: ^VTermScreen, pos: VTermPos, cell: ^VTermScreenCell) -> c.int ---
 	vterm_screen_convert_color_to_rgb :: proc(screen: ^VTermScreen, col: ^VTermColor) ---
