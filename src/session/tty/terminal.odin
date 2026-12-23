@@ -3,6 +3,7 @@ package tty
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import "core:encoding/entity"
 import "core:fmt"
 import "core:log"
 import "core:os"
@@ -62,7 +63,8 @@ Terminal :: struct {
 	title:            string,
 	bell_rung:        bool,
 
-	// Bounded scrollback history (e.g., ring buffer of up to 10,000 lines)
+	// Scrollback.
+	// FIXME: Currently not a ringbuffer which should be fixed.
 	scrollback:       [dynamic]ScrollbackLine,
 	scrollback_index: int,
 	max_scrollback:   int,
@@ -213,13 +215,23 @@ on_osc_fallback :: proc "c" (
 ) -> c.int {
 	switch OscCommand(command) {
 	case .Cwd:
+		// encoded_frag := string(frag.str)[0:frag.len]
+		// decoded, was_allocation, err := entity.percent_decode(encoded_frag)
+		// defer if was_allocation {
+		//   delete(decoded)
+		// }
+		//if err != nil {
+		//	log.errorf("Error: %v", err)
+		//	return 0
+		//}
+		// TODO: call update_cwd()...
+
 		libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
+
 		return 1
-
-	case:
-	// libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
-
 	}
+
+	// Error Unhandeld.
 	return 0
 }
 
