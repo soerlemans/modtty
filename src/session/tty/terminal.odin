@@ -3,6 +3,7 @@ package tty
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import "core:encoding/entity"
 import "core:fmt"
 import "core:log"
 import "core:os"
@@ -14,13 +15,14 @@ import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 
 import j "../../ffi/janet"
+import punix "../../ffi/platform_unix"
 import sys_u "../../ffi/sys_util"
-import unix "../../ffi/unix"
 import vterm "../../ffi/vterm"
 
 import render "../../render"
 import ipc "../ipc"
 import p "../preferences"
+import sh "../shell"
 
 READ_BUF_SIZE :: 4096
 
@@ -35,46 +37,61 @@ PollStatus :: enum {
 	PTY_ERROR,
 }
 
+OscCommand :: enum c.int {
+	Cwd            = 7,
+	SemanticPrompt = 133,
+}
+
 // Scrollback line stored in your own ring buffer
 ScrollbackLine :: struct {
 	cells: []vterm.VTermScreenCell,
 }
 
 Terminal :: struct {
-	vt:             ^vterm.VTerm,
-	vt_state:       ^vterm.VTermState,
-	vt_screen:      ^vterm.VTermScreen,
-	pty_fd:         posix.FD,
-	read_buf:       [READ_BUF_SIZE]u8,
-	poll_fds:       [1]posix.pollfd,
-	rows:           c.int,
-	cols:           c.int,
+	// Virtual term.
+	vt:               ^vterm.VTerm,
+	vt_state:         ^vterm.VTermState,
+	vt_screen:        ^vterm.VTermScreen,
+	rows:             c.int,
+	cols:             c.int,
+
+	// For communication with PTY.
+	pty_fd:           posix.FD,
+	read_buf:         [READ_BUF_SIZE]u8,
+	poll_fds:         [1]posix.pollfd,
 
 	// Rendering & UI state updated by callbacks.
 	// TODO: Move to separate struct.
-	dirty:          bool,
-	cursor_pos:     vterm.VTermPos,
-	cursor_visible: bool,
-	title:          string,
-	bell_rung:      bool,
+	dirty:            bool,
+	cursor_pos:       vterm.VTermPos,
+	cursor_visible:   bool,
+	title:            string,
+	bell_rung:        bool,
 
-	// Bounded scrollback history (e.g., ring buffer of up to 10,000 lines)
-	scrollback:     [dynamic]ScrollbackLine,
-	max_scrollback: int,
+	// Scrollback.
+	// FIXME: Currently not a ringbuffer which should be fixed.
+	scrollback:       [dynamic]ScrollbackLine,
+	scrollback_index: int,
+	max_scrollback:   int,
+
+	// Shell Properties
+	sh_props:         ^sh.ShellProperties,
 }
 
 // Sends keystrokes and terminal query responses back to shell.
 on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	context = runtime.default_context()
-
 	term := cast(^Terminal)user
+
 	if len > 0 {
 		posix.write(posix.FD(term.pty_fd), s, uint(len))
 	}
 }
 
 on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
+	context = runtime.default_context()
 	term := cast(^Terminal)user
+
 	// Simple approach: mark whole vt_screen dirty.
 	// Advanced approach: union `rect` into a dirty bounding box.
 	term.dirty = true
@@ -189,7 +206,7 @@ on_sb_clear :: proc "c" (user: rawptr) -> c.int {
 }
 
 // We never change the callbacks during runtime so its effectively a constant.
-VTERM_CALLBACKS := vterm.VTermScreenCallbacks {
+VTERM_SCREEN_CALLBACKS := vterm.VTermScreenCallbacks {
 	damage      = on_damage,
 	moverect    = on_moverect,
 	movecursor  = on_movecursor,
@@ -199,6 +216,66 @@ VTERM_CALLBACKS := vterm.VTermScreenCallbacks {
 	sb_pushline = on_sb_pushline,
 	sb_popline  = on_sb_popline,
 	sb_clear    = on_sb_clear,
+}
+
+// Extracts the raw percent-encoded path from a `file://` URI.
+extract_file_uri_path :: proc(uri: string) -> (string, bool) {
+	prefix := "file://"
+	if !strings.has_prefix(uri, prefix) {
+		return "", false
+	}
+
+	rest := uri[len(prefix):]
+	slash_idx := strings.index_byte(rest, '/')
+	if slash_idx < 0 {
+		return "", false
+	}
+
+	return rest[slash_idx:], true
+}
+
+on_osc_fallback :: proc "c" (
+	command: c.int,
+	frag: vterm.VTermStringFragment,
+	user: rawptr,
+) -> c.int {
+	context = runtime.default_context()
+	term := cast(^Terminal)user
+
+	osc_cmd := OscCommand(command)
+	switch osc_cmd {
+	case .Cwd:
+		if frag.str == nil || frag.len == 0 do return 0
+		encoded_frag := string(frag.str[:frag.len])
+		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
+
+		filepath, ok := extract_file_uri_path(encoded_frag)
+		libc.printf("[osc] %.*s\n", libc.int(len(filepath)), raw_data(filepath))
+		if !ok do return 0
+		decoded, was_allocation, err := entity.percent_decode(filepath)
+		defer if was_allocation do delete(decoded)
+		if err != nil {
+			log.errorf("Error: %v", err)
+			return 0
+		}
+
+		sh.update_cwd(term.sh_props, decoded)
+		return 1
+
+	case .SemanticPrompt:
+		if frag.str == nil || frag.len == 0 do return 0
+
+		encoded_frag := string(frag.str[:frag.len])
+		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
+
+	}
+
+	// Error Unhandeld.
+	return 0
+}
+
+VTERM_STATE_FALLBACKS := vterm.VTermStateFallbacks {
+	osc = on_osc_fallback,
 }
 
 // Child process which spawns the shell.
@@ -233,6 +310,7 @@ shell_process :: proc(tun: ^ipc.IpcTunnel) {
 	os.exit(0)
 }
 
+// Fork PTY and setup child process/PTY.
 pty_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel) -> posix.FD {
 	// PTY setup.
 	pty_fd: posix.FD = -1
@@ -262,11 +340,14 @@ pty_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel) -> posix.FD {
 	return pty_fd
 }
 
+// Resize terminal tell libvterm to resize and send TIOCSWINSZ via ioctl.
 resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref: ^p.Preferences) {
 	available_h := win_h - pref.modeline_height
 	cols := int(win_w / font_w)
 	rows := int(available_h / font_h)
 
+	// TODO: Test absolute minimum if this works properly and doesnt break anything.
+	// Absolute minimum.
 	if cols < 10 {cols = 10}
 	if rows < 5 {rows = 5}
 
@@ -274,62 +355,21 @@ resize_terminal :: proc(term: ^Terminal, win_w, win_h, font_w, font_h: f32, pref
 	vterm.vterm_set_size(term.vt, c.int(rows), c.int(cols))
 
 	// Notify the kernel PTY of the new dimensions.
-	ws := unix.winsize {
+	ws := punix.winsize {
 		ws_row    = u16(rows),
 		ws_col    = u16(cols),
 		ws_xpixel = u16(win_w),
 		ws_ypixel = u16(win_h),
 	}
-	unix.ioctl(i32(term.pty_fd), unix.TIOCSWINSZ, &ws)
+	punix.ioctl(i32(term.pty_fd), punix.TIOCSWINSZ, &ws)
 }
 
-
-draw_rect :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32, color: vterm.VTermColor) {
-	sdl.SetRenderDrawColor(renderer, color.rgb.red, color.rgb.green, color.rgb.blue, 255)
-	rect := sdl.FRect {
-		x = x,
-		y = y,
-		w = w,
-		h = h,
-	}
-	sdl.RenderFillRect(renderer, &rect)
-}
-
-draw_glyph :: proc(
-	render_ctx: ^render.RenderContext,
-	r: rune,
-	px_x, px_y: f32,
-	fg: vterm.VTermColor,
-	cell_w, cell_h: f32,
-) {
-	// Skip drawing if it's an empty space or null character
-	if r == 0 || r == ' ' do return
-
-	sdl_color := sdl.Color{fg.rgb.red, fg.rgb.green, fg.rgb.blue, 255}
-
-	// Rasterize the single rune into an SDL surface using SDL_ttf
-	font := render_ctx.font
-	renderer := render_ctx.renderer
-	surface := ttf.RenderGlyph_Blended(font, u32(r), sdl_color)
-	if surface == nil do return
-	defer sdl.DestroySurface(surface)
-
-	// Convert the surface to an SDL texture for rendering
-	texture := sdl.CreateTextureFromSurface(renderer, surface)
-	if texture == nil do return
-	defer sdl.DestroyTexture(texture)
-
-	dst_rect := sdl.FRect {
-		x = px_x,
-		y = px_y,
-		w = cell_w,
-		h = cell_h,
-	}
-
-	sdl.RenderTexture(renderer, texture, nil, &dst_rect)
-}
-
+// Drawing terminal:
+// Draw our cursor.
 draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
+	// TODO: Use a specific color or have it configurable, which color or form the the cursor is?
+	// For now just default to block as its superior.
+
 	// Draw a semi-transparent or solid white cursor box.
 	sdl.SetRenderDrawColor(renderer, 200, 200, 200, 200)
 	rect := sdl.FRect {
@@ -341,6 +381,7 @@ draw_cursor :: proc(renderer: ^sdl.Renderer, x, y, w, h: f32) {
 	sdl.RenderFillRect(renderer, &rect)
 }
 
+// Check if the terminal has any new data we need to write to libvterm to handle.
 poll_terminal :: proc(term: ^Terminal) -> PollStatus {
 	WAIT_MS :: 20
 
@@ -406,6 +447,42 @@ override_bg_color :: proc(vc_bg: ^vterm.VTermColor, prefs: ^p.Preferences) {
 	}
 }
 
+// Will either fetch from the current vterm screen, or fetch cell from scrollback buffer.
+viewport_get_cell :: proc(
+	term: ^Terminal,
+	cell_pos: vterm.VTermPos,
+	cell: ^vterm.VTermScreenCell,
+) {
+	adjusted_cell_pos := cell_pos
+
+	// Scroll back handling.
+	if len(term.scrollback) > 0 && term.scrollback_index > 0 {
+		idx := i32(term.scrollback_index)
+		if adjusted_cell_pos.row > idx {
+			adjusted_cell_pos.row -= i32(term.scrollback_index)
+			vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
+		} else {
+			sb_row := term.scrollback_index - int(adjusted_cell_pos.row)
+			sb_col := adjusted_cell_pos.col
+
+			row_len := len(term.scrollback)
+			if sb_row < row_len {
+				col_len := len(term.scrollback[sb_row].cells)
+
+				if int(sb_col) < col_len {
+					cell^ = term.scrollback[sb_row].cells[sb_col]
+					return
+				}
+			}
+			cell^ = vterm.VTermScreenCell{}
+		}
+		return
+	}
+
+	// Fetch directly from screen.
+	vterm.vterm_screen_get_cell(term.vt_screen, adjusted_cell_pos, cell)
+}
+
 render_terminal :: proc(
 	term: ^Terminal,
 	render_ctx: ^render.RenderContext,
@@ -419,8 +496,8 @@ render_terminal :: proc(
 	CELL_W := f32(render.font_w)
 	CELL_H := f32(render.font_h)
 
-	// 1. Draw the solid background rectangle for every cell first
-	//    (so wide glyphs or antialiasing don't bleed across cell borders)
+	// Draw the solid background rectangle for every cell first.
+	// (so wide glyphs or antialiasing don't bleed across cell borders).
 	for row in 0 ..< term.rows {
 		col: i32 = 0
 		for col < term.cols {
@@ -429,13 +506,13 @@ render_terminal :: proc(
 				row = row,
 				col = col,
 			}
-			vterm.vterm_screen_get_cell(term.vt_screen, cell_pos, &cell)
+			viewport_get_cell(term, cell_pos, &cell)
 
-			// Enforce our set background color
+			// Enforce our set background color.
 			override_indexed_color(&cell.fg, prefs)
 			override_bg_color(&cell.bg, prefs)
 
-			// Convert indexed/default colors into concrete RGB
+			// Convert indexed/default colors into concrete RGB.
 			vterm.vterm_screen_convert_color_to_rgb(term.vt_screen, &cell.fg)
 			vterm.vterm_screen_convert_color_to_rgb(term.vt_screen, &cell.bg)
 
@@ -449,11 +526,12 @@ render_terminal :: proc(
 			px_x := f32(col) * CELL_W
 			px_y := f32(row) * CELL_H
 
-			draw_rect(renderer, px_x, px_y, f32(width) * CELL_W, CELL_H, bg)
+			// Draw background.
+			render.draw_rect(renderer, px_x, px_y, f32(width) * CELL_W, CELL_H, bg)
 
-			// 2. Draw the glyph if the cell is not empty (`chars[0] == 0` means space/blank)
+			// Draw the glyph if the cell is not empty (`chars[0] == 0` means space/blank).
 			if cell.chars[0] != 0 {
-				draw_glyph(render_ctx, rune(cell.chars[0]), px_x, px_y, fg, CELL_W, CELL_H)
+				render.draw_glyph(render_ctx, rune(cell.chars[0]), px_x, px_y, fg, CELL_W, CELL_H)
 			}
 
 			col += width
@@ -467,44 +545,79 @@ render_terminal :: proc(
 	}
 }
 
+// Scrolling:
+terminal_scroll_up :: proc(term: ^Terminal, step: int = 1) {
+	if len(term.scrollback) > 0 {
+		if term.scrollback_index < (len(term.scrollback) - step) {
+			term.scrollback_index += step
+		}
+	}
+}
+
+terminal_scroll_down :: proc(term: ^Terminal, step: int = 1) {
+	if term.scrollback_index > step {
+		term.scrollback_index -= step
+	} else {
+		term.scrollback_index = 0
+	}
+}
+
+// Call when a character is sent.
+terminal_scroll_reset :: proc(term: ^Terminal) {
+	if term.scrollback_index > 0 {
+		term.scrollback_index = 0
+	}
+}
+
+// Init:
 terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
 	term := new(Terminal)
+	status := TerminalStatus.FAIL
+	if term == nil do return term, status
+	defer if status != .OK do free(term)
 
 	// PTY setup.
 	pfd := pty_init(rows, cols, tun)
 	if pfd < 0 {
-		free(term)
 		log.errorf("Failed to init PTY: %d", pfd)
 		os.exit(1)
 	}
+	defer if status != .OK do posix.close(pfd)
 
 	// Init members.
 	term.pty_fd = pfd
 	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
-	term.rows = rows
-	term.cols = cols
+
+	term.scrollback_index = 0
 	term.max_scrollback = 10000
 
+	term.sh_props = sh.shell_properties_init()
 
+	term.rows = rows
+	term.cols = cols
+
+	// Init vterm.
 	term.vt = vterm.vterm_new(rows, cols)
-	if term.vt == nil do return nil, .FAIL
+	if term.vt == nil do return term, status
 
 	vterm.vterm_set_utf8(term.vt, 1)
 
-	// Make callbacks reregister due to UTF-8 encoding change.
+	// Obtan state.
 	term.vt_state = vterm.vterm_obtain_state(term.vt)
 	vterm.vterm_state_reset(term.vt_state, 1)
 
+	// Obtain screen.
 	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
 	vterm.vterm_screen_reset(term.vt_screen, 1)
 
 	// Set callbacks.
 	vterm.vterm_output_set_callback(term.vt, on_vterm_output, term)
-	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_CALLBACKS, term)
+	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_SCREEN_CALLBACKS, term)
+	vterm.vterm_screen_set_unrecognised_fallbacks(term.vt_screen, &VTERM_STATE_FALLBACKS, term)
 
-	return term, .OK
+	status = .OK
+	return term, status
 }
-
 
 terminal_destroy :: proc(term: ^Terminal) {
 	if term == nil do return
@@ -519,6 +632,10 @@ terminal_destroy :: proc(term: ^Terminal) {
 
 	if term.pty_fd > -1 {
 		posix.close(term.pty_fd)
+	}
+
+	if term.sh_props != nil {
+		sh.shell_properties_destroy(term.sh_props)
 	}
 
 	free(term)

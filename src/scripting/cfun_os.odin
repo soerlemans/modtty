@@ -4,6 +4,7 @@ import "base:runtime"
 import "core:c"
 import "core:fmt"
 import "core:log"
+import "core:sys/posix"
 
 import j "../ffi/janet"
 
@@ -16,10 +17,10 @@ when ODIN_OS == .Windows {
 		GetCurrentProcessId :: proc "stdcall" () -> u32 ---
 	}
 } else {
-	foreign import libc "system:c"
-	foreign libc {
-		getpid :: proc "c" () -> c.int ---
-	}
+	// foreign import libc "system:c"
+	// foreign libc {
+	// 	getpid :: proc "c" () -> c.int ---
+	// }
 }
 
 cfun_getpid :: proc "c" (argc: c.int, argv: [^]j.Janet) -> j.Janet {
@@ -30,7 +31,7 @@ cfun_getpid :: proc "c" (argc: c.int, argv: [^]j.Janet) -> j.Janet {
 	when ODIN_OS == .Windows {
 		pid = c.int(GetCurrentProcessId())
 	} else {
-		pid = c.int(getpid())
+		pid = c.int(posix.getpid())
 	}
 
 	return j.janet_wrap_integer(pid)

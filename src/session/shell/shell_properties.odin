@@ -1,4 +1,4 @@
-package ipc
+package shell
 
 import "core:strings"
 

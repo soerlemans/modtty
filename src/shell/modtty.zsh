@@ -1,37 +1,54 @@
 #!/usr/bin/env zsh
 
+
 if ((! ${+functions[_modtty_preexec]})); then
 	autoload -Uz add-zsh-hook
 
-	function _json_escape {
-		local s="$1"
-		s="${s//\\/\\\\}"
-		s="${s//\"/\\\"}"
-		s="${s//$'\n'/\\n}"
-		s="${s//$'\r'/\\r}"
-		s="${s//$'\t'/\\t}"
-		printf '%s' "$s"
+	typeset -g _modtty_last_cmd=""
+
+	function _modtty_urlencode_path {
+		local raw="$1"
+		local out="" i byte hex
+		local -a bytes
+
+		# Split into UTF-8 bytes so non-ASCII paths encode cleanly as %XX
+		bytes=("${(@s::)raw}")
+		for b in "${bytes[@]}"; do
+			case "$b" in
+				[a-zA-Z0-9.~_/-])
+					out+="$b"
+					;;
+				*)
+					printf -v hex '%%%02X' "'$b"
+					out+="$hex"
+					;;
+			esac
+		done
+		printf '%s' "$out"
 	}
 
-	function _modtty_send_json {
-		[[ -n "$MODTTY_SOCKET" && -S "$MODTTY_SOCKET" ]] || return 0
-		local payload="$1"
-		printf '%s\n' "$payload" | nc -U -w 0 "$MODTTY_SOCKET" 2>/dev/null || true
+	function _modtty_emit_osc7 {
+		local enc_cwd host
+		host="${HOST:-${(%):-%m}}"
+		enc_cwd="$(_modtty_urlencode_path "$PWD")"
+		# OSC 7: file://<host><encoded-path> ST
+		printf '\e]7;file://%s%s\e\\' "$host" "$enc_cwd"
 	}
 
 	function _modtty_preexec {
-		local cmd_esc cwd_esc
-		cmd_esc="$(_json_escape "${2%% *}")"
-		cwd_esc="$(_json_escape "$PWD")"
-		_modtty_send_json "{\"event\":\"preexec\",\"cmd\":\"$cmd_esc\",\"cwd\":\"$cwd_esc\"}"
+		local cmd_name="${2%% *}"
+		_modtty_last_cmd="$cmd_name"
+
+		# OSC 133 ; C marks command execution/output start.
+		printf '\e]133;C\e\\'
 	}
 
 	function _modtty_precmd {
 		local exit_code=$?
-		local cmd_esc cwd_esc
-		cmd_esc="$(_json_escape "$_modtty_last_cmd")"
-		cwd_esc="$(_json_escape "$PWD")"
-		_modtty_send_json "{\"event\":\"precmd\",\"code\":$exit_code,\"cmd\":\"$cmd_esc\",\"cwd\":\"$cwd_esc\"}"
+
+		# OSC 133 ; D;<exit_code> marks previous command completion, then A starts next prompt.
+		printf '\e]133;D;%d\e\\\e]133;A\e\\' "$exit_code"
+		_modtty_emit_osc7
 	}
 
 	add-zsh-hook preexec _modtty_preexec

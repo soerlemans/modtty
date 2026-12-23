@@ -168,7 +168,15 @@ main :: proc() {
 			case .QUIT:
 				running = false
 
+			case .MOUSE_WHEEL:
+				if event.wheel.y > 0 {
+					tty.terminal_scroll_up(sesh.term)
+				} else {
+					tty.terminal_scroll_down(sesh.term)
+				}
+
 			case .KEY_DOWN:
+				tty.terminal_scroll_reset(sesh.term)
 				handle_keybind(sesh, event)
 
 			case .TEXT_INPUT:
@@ -194,7 +202,6 @@ main :: proc() {
 			}
 		}
 
-		s.poll_shell_ipc(sesh)
 		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)

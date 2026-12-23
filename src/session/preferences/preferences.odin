@@ -15,7 +15,14 @@ import t "../../types"
 import u "../../util"
 
 // TODO: Deduplicate from render package.
-FONT_SYSTEM_DEFAULT :: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+
+
+when ODIN_OS == .Linux {
+	FONT_SYSTEM_DEFAULT :: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+} else when ODIN_OS == .Darwin {
+	// FONT_SYSTEM_DEFAULT :: "/System/Library/Fonts/Supplemental/Courier New.ttf"
+	FONT_SYSTEM_DEFAULT :: "/System/Library/Fonts/Supplemental/Andale Mono.ttf"
+}
 FONT_SIZE :: 15.0
 MODELINE_HEIGHT :: 24.0
 
@@ -26,14 +33,14 @@ Title :: t.FixedText(TITLE_MAX)
 FontPath :: t.FixedText(FONT_PATH_MAX)
 
 AnsiColors :: enum u8 {
-	BLACK   = 0,
-	RED     = 1,
-	GREEN   = 2,
-	YELLOW  = 3,
-	BLUE    = 4,
-	MAGENTA = 5,
-	CYAN    = 6,
-	WHITE   = 7,
+	BLACK          = 0,
+	RED            = 1,
+	GREEN          = 2,
+	YELLOW         = 3,
+	BLUE           = 4,
+	MAGENTA        = 5,
+	CYAN           = 6,
+	WHITE          = 7,
 
 	// Bright variants:
 	BRIGHT_BLACK   = 8,
@@ -72,7 +79,7 @@ preferences_init :: proc() -> ^Preferences {
 	prefs.fg_color = u.ccode_to_color("#EBDBB2")
 	prefs.bg_color = u.ccode_to_color("#32302F")
 
-	prefs.modeline_fg = u.ccode_to_color("#A89984")
+	prefs.modeline_fg = u.ccode_to_color("#FBF1C7")
 	prefs.modeline_bg = u.ccode_to_color("#3C3836")
 	prefs.modeline_height = MODELINE_HEIGHT
 
