@@ -7,9 +7,9 @@ import "core:strings"
 
 import j "../ffi/janet"
 
-import i "../session/ipc"
 import ml "../session/modeline"
 import p "../session/preferences"
+import sh "../session/shell"
 
 ScriptingEnv :: struct {
 	env: ^j.JanetTable, // Janet root environment
@@ -56,7 +56,7 @@ eval_file :: proc(env: ^j.JanetTable, path: string, allocator := context.allocat
 init_scripting :: proc(
 	prefs: ^p.Preferences,
 	modeline: ^ml.Modeline,
-	sh_props: ^i.ShellProperties,
+	sh_props: ^sh.ShellProperties,
 ) -> ^j.JanetTable {
 	// Propagate context to C exposed functions.
 	capture_rt_ctx()

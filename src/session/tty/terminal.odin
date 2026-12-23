@@ -22,6 +22,7 @@ import vterm "../../ffi/vterm"
 import render "../../render"
 import ipc "../ipc"
 import p "../preferences"
+import sh "../shell"
 
 READ_BUF_SIZE :: 4096
 
@@ -46,14 +47,17 @@ ScrollbackLine :: struct {
 }
 
 Terminal :: struct {
+	// Virtual term.
 	vt:               ^vterm.VTerm,
 	vt_state:         ^vterm.VTermState,
 	vt_screen:        ^vterm.VTermScreen,
+	rows:             c.int,
+	cols:             c.int,
+
+	// For communication with PTY.
 	pty_fd:           posix.FD,
 	read_buf:         [READ_BUF_SIZE]u8,
 	poll_fds:         [1]posix.pollfd,
-	rows:             c.int,
-	cols:             c.int,
 
 	// Rendering & UI state updated by callbacks.
 	// TODO: Move to separate struct.
@@ -68,6 +72,17 @@ Terminal :: struct {
 	scrollback:       [dynamic]ScrollbackLine,
 	scrollback_index: int,
 	max_scrollback:   int,
+
+	// Shell Properties
+	sh_props:         ^sh.ShellProperties,
+}
+
+@(private)
+g_ctx: runtime.Context
+
+@(private)
+capture_rt_ctx :: proc() {
+	g_ctx = context
 }
 
 // Sends keystrokes and terminal query responses back to shell.
@@ -213,6 +228,8 @@ on_osc_fallback :: proc "c" (
 	frag: vterm.VTermStringFragment,
 	user: rawptr,
 ) -> c.int {
+	context = g_ctx
+
 	switch OscCommand(command) {
 	case .Cwd:
 		// encoded_frag := string(frag.str)[0:frag.len]
@@ -532,36 +549,44 @@ terminal_scroll_reset :: proc(term: ^Terminal) {
 
 // Init:
 terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
+	capture_rt_ctx()
+
 	term := new(Terminal)
+	status := TerminalStatus.FAIL
+	if term == nil do return term, status
+	defer if status != .OK do free(term)
 
 	// PTY setup.
 	pfd := pty_init(rows, cols, tun)
 	if pfd < 0 {
-		free(term)
 		log.errorf("Failed to init PTY: %d", pfd)
 		os.exit(1)
 	}
+	defer if status != .OK do posix.close(pfd)
 
 	// Init members.
 	term.pty_fd = pfd
 	term.poll_fds = [1]posix.pollfd{{fd = pfd, events = {.IN}}}
 
-	term.rows = rows
-	term.cols = cols
-
 	term.scrollback_index = 0
 	term.max_scrollback = 10000
 
+	term.sh_props = sh.shell_properties_init()
 
+	term.rows = rows
+	term.cols = cols
+
+	// Init vterm.
 	term.vt = vterm.vterm_new(rows, cols)
-	if term.vt == nil do return nil, .FAIL
+	if term.vt == nil do return term, status
 
 	vterm.vterm_set_utf8(term.vt, 1)
 
-	// Make callbacks reregister due to UTF-8 encoding change.
+	// Obtan state.
 	term.vt_state = vterm.vterm_obtain_state(term.vt)
 	vterm.vterm_state_reset(term.vt_state, 1)
 
+	// Obtain screen.
 	term.vt_screen = vterm.vterm_obtain_screen(term.vt)
 	vterm.vterm_screen_reset(term.vt_screen, 1)
 
@@ -570,7 +595,8 @@ terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal,
 	vterm.vterm_screen_set_callbacks(term.vt_screen, &VTERM_SCREEN_CALLBACKS, term)
 	vterm.vterm_screen_set_unrecognised_fallbacks(term.vt_screen, &VTERM_STATE_FALLBACKS, term)
 
-	return term, .OK
+	status = .OK
+	return term, status
 }
 
 terminal_destroy :: proc(term: ^Terminal) {
@@ -586,6 +612,10 @@ terminal_destroy :: proc(term: ^Terminal) {
 
 	if term.pty_fd > -1 {
 		posix.close(term.pty_fd)
+	}
+
+	if term.sh_props != nil {
+		sh.shell_properties_destroy(term.sh_props)
 	}
 
 	free(term)

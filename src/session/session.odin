@@ -22,7 +22,6 @@ Session :: struct {
 	tun:        ^i.IpcTunnel,
 	prefs:      ^p.Preferences,
 	modeline:   ^ml.Modeline,
-	sh_props:   ^i.ShellProperties,
 	term:       ^tty.Terminal,
 }
 
@@ -40,7 +39,6 @@ session_init :: proc(win_w, win_h: i32) -> ^Session {
 	// Sets preferences to gruvbox default.
 	sesh.prefs = p.preferences_init()
 	sesh.modeline = ml.modeline_init()
-	sesh.sh_props = i.shell_properties_init()
 
 	// TODO: Move behind window setup so we have access to the fonts cell height.
 	// And can directly set the default window size correctly.
@@ -55,7 +53,7 @@ session_init :: proc(win_w, win_h: i32) -> ^Session {
 	}
 
 	// Initialize scripting backend, which can change preferences.
-	sesh.env = scr.init_scripting(sesh.prefs, sesh.modeline, sesh.sh_props)
+	sesh.env = scr.init_scripting(sesh.prefs, sesh.modeline, sesh.term.sh_props)
 
 	// Initialize SDL3/TTF with window, etc.
 	log.debugf("Window dimensions: %dx%d", win_w, win_h)
@@ -87,27 +85,10 @@ session_destroy :: proc(sesh: ^Session) {
 		ml.modeline_destroy(sesh.modeline)
 	}
 
-	if sesh.sh_props != nil {
-		i.shell_properties_destroy(sesh.sh_props)
-	}
-
 	if sesh.term != nil {
 		tty.terminal_destroy(sesh.term)
 	}
 
 	scr.deinit_scripting()
 	free(sesh)
-}
-
-poll_shell_ipc :: proc(sesh: ^Session) {
-	// TODO: Figure out how to pass this stuff to the modeline.
-	cmd_buf: i.IpcFixedBuf
-	cwd_buf: i.IpcFixedBuf
-	if i.ipc_recv_msg(sesh.tun, &cwd_buf, &cmd_buf) {
-		cwd_str := t.as_string(&cwd_buf)
-		i.update_cwd(sesh.sh_props, cwd_str)
-
-		cmd_str := t.as_string(&cmd_buf)
-		i.update_cmd(sesh.sh_props, cmd_str)
-	}
 }

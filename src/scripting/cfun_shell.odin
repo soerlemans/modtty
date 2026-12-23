@@ -7,11 +7,11 @@ import "core:log"
 
 import j "../ffi/janet"
 
-import i "../session/ipc"
 import ml "../session/modeline"
 import p "../session/preferences"
+import sh "../session/shell"
 
-obtain_shell_props :: proc() -> ^i.ShellProperties {
+obtain_shell_props :: proc() -> ^sh.ShellProperties {
 	val := j.janet_dyn("shell-properties")
 
 	if j.janet_checktype(val, .JANET_POINTER) == 0 {
@@ -20,7 +20,7 @@ obtain_shell_props :: proc() -> ^i.ShellProperties {
 		j.janet_panic("missing :shell-properties pointer in Janet dynamic bindings!")
 	}
 
-	return (^i.ShellProperties)(j.janet_unwrap_pointer(val))
+	return (^sh.ShellProperties)(j.janet_unwrap_pointer(val))
 }
 
 // Register a modeline callback.
