@@ -232,6 +232,13 @@ on_osc_fallback :: proc "c" (
 
 	switch OscCommand(command) {
 	case .Cwd:
+		if frag.str == nil || frag.len == 0 {
+			return 0
+		}
+		
+		encoded_string(frag.str[:frag.len])
+		log.errorf("Encoded string: %v")
+
 		// encoded_frag := string(frag.str)[0:frag.len]
 		// decoded, was_allocation, err := entity.percent_decode(encoded_frag)
 		// defer if was_allocation {
@@ -242,8 +249,10 @@ on_osc_fallback :: proc "c" (
 		//	return 0
 		//}
 		// TODO: call update_cwd()...
+		sh.update_cwd()
 
 		libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
+
 
 		return 1
 	}
