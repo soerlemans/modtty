@@ -29,7 +29,6 @@ cfun_shell_cwd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	j.janet_fixarity(argc, 0)
 
 	sh_props := obtain_shell_props()
-	log.errorf("sh_prosp: %v", sh_props.cwd)
 
 	return j.janet_stringv(sh_props.cwd)
 }
@@ -43,10 +42,21 @@ cfun_shell_cmd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	return j.janet_stringv(sh_props.cmd)
 }
 
+cfun_shell_exit_code :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
+	context = g_ctx
+	j.janet_fixarity(argc, 0)
+
+	T :: type_of(sh.ShellProperties{}.exit_code)
+	#assert(size_of(T) <= size_of(c.int), "Exit code will be truncated during Janet marshalling.")
+
+	sh_props := obtain_shell_props()
+	log.errorf("sh_props: %v", sh_props.exit_code)
+
+	return j.janet_wrap_integer(c.int(sh_props.exit_code))
+}
+
 // Register native j.Janet functions.
 register_cfun_shell :: proc(env: ^j.JanetTable) {
-	j_fn: j.Janet
-
 	j.janet_def(
 		env,
 		"shell-cwd",
@@ -59,5 +69,12 @@ register_cfun_shell :: proc(env: ^j.JanetTable) {
 		"shell-cmd",
 		j.janet_wrap_cfunction(cfun_shell_cmd),
 		"(shell-cwd)\n\nReturns the shells current working directory as a string.",
+	)
+
+	j.janet_def(
+		env,
+		"shell-exit-code",
+		j.janet_wrap_cfunction(cfun_shell_exit_code),
+		"(shell-exit-code)\n\nReturns the last ran command exit code.",
 	)
 }

@@ -8,6 +8,7 @@ import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:slice"
+import "core:strconv"
 import "core:strings"
 import "core:sys/posix"
 
@@ -243,6 +244,7 @@ on_osc_fallback :: proc "c" (
 	term := cast(^Terminal)user
 
 	osc_cmd := OscCommand(command)
+	libc.printf("[osc %d] %.*s\n", command, libc.int(frag.len), frag.str)
 	switch osc_cmd {
 	case .Cwd:
 		if frag.str == nil || frag.len == 0 do return 0
@@ -250,7 +252,6 @@ on_osc_fallback :: proc "c" (
 		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
 
 		filepath, ok := extract_file_uri_path(encoded_frag)
-		libc.printf("[osc] %.*s\n", libc.int(len(filepath)), raw_data(filepath))
 		if !ok do return 0
 		decoded, was_allocation, err := entity.percent_decode(filepath)
 		defer if was_allocation do delete(decoded)
@@ -264,10 +265,19 @@ on_osc_fallback :: proc "c" (
 
 	case .SemanticPrompt:
 		if frag.str == nil || frag.len == 0 do return 0
+		frag := string(frag.str[:frag.len])
+		log.debugf("Frag(%v): %v", osc_cmd, frag)
 
-		encoded_frag := string(frag.str[:frag.len])
-		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
+		if len(frag) > 2 do return 0
+		if frag[0] == u8('D') {
+			val, ok := strconv.parse_int(frag[2:], 10)
+			if !ok {
+				log.errorf("Failed to parse exit code from OSC 133.")
+				return 0
+			}
 
+			sh.update_exit_code(term.sh_props, i32(val))
+		}
 	}
 
 	// Error Unhandeld.

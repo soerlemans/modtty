@@ -203,6 +203,8 @@
 #(register-modeline-cb priority-toggle-cb @{:priority 10})
 (register-modeline-cb git-cb @{:priority 120 :interval_ms 2000})
 
+(register-modeline-cb (fn [_] (string "[ec: " (shell-exit-code) "]")) @{:interval_ms 300})
+
 # ---------------------------------------------------------------------------
 # Optional / Parked
 # ---------------------------------------------------------------------------

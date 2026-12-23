@@ -3,8 +3,9 @@ package shell
 import "core:strings"
 
 ShellProperties :: struct {
-	cwd: string, // Current working directory for active shell.
-	cmd: string, // Last command of the active shell.
+	cwd:       string, // Current working directory for active shell.
+	cmd:       string, // Last command of the active shell.
+	exit_code: i32, // Last command exit code.
 }
 
 shell_properties_init :: proc() -> ^ShellProperties {
@@ -39,4 +40,8 @@ update_cmd :: proc(props: ^ShellProperties, cmd: string) {
 
 	delete(props.cmd)
 	props.cmd = strings.clone(cmd)
+}
+
+update_exit_code :: proc(props: ^ShellProperties, code: i32) {
+	props.exit_code = code
 }
