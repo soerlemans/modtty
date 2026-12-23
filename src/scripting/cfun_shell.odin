@@ -29,6 +29,7 @@ cfun_shell_cwd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 	j.janet_fixarity(argc, 0)
 
 	sh_props := obtain_shell_props()
+	log.errorf("sh_prosp: %v", sh_props.cwd)
 
 	return j.janet_stringv(sh_props.cwd)
 }

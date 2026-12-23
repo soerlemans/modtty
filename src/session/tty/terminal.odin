@@ -38,7 +38,8 @@ PollStatus :: enum {
 }
 
 OscCommand :: enum c.int {
-	Cwd = 7,
+	Cwd            = 7,
+	SemanticPrompt = 133,
 }
 
 // Scrollback line stored in your own ring buffer
@@ -77,26 +78,20 @@ Terminal :: struct {
 	sh_props:         ^sh.ShellProperties,
 }
 
-@(private)
-g_ctx: runtime.Context
-
-@(private)
-capture_rt_ctx :: proc() {
-	g_ctx = context
-}
-
 // Sends keystrokes and terminal query responses back to shell.
 on_vterm_output :: proc "c" (s: [^]u8, len: c.size_t, user: rawptr) {
 	context = runtime.default_context()
-
 	term := cast(^Terminal)user
+
 	if len > 0 {
 		posix.write(posix.FD(term.pty_fd), s, uint(len))
 	}
 }
 
 on_damage :: proc "c" (rect: vterm.VTermRect, user: rawptr) -> c.int {
+	context = runtime.default_context()
 	term := cast(^Terminal)user
+
 	// Simple approach: mark whole vt_screen dirty.
 	// Advanced approach: union `rect` into a dirty bounding box.
 	term.dirty = true
@@ -223,38 +218,56 @@ VTERM_SCREEN_CALLBACKS := vterm.VTermScreenCallbacks {
 	sb_clear    = on_sb_clear,
 }
 
+// Extracts the raw percent-encoded path from a `file://` URI.
+extract_file_uri_path :: proc(uri: string) -> (string, bool) {
+	prefix := "file://"
+	if !strings.has_prefix(uri, prefix) {
+		return "", false
+	}
+
+	rest := uri[len(prefix):]
+	slash_idx := strings.index_byte(rest, '/')
+	if slash_idx < 0 {
+		return "", false
+	}
+
+	return rest[slash_idx:], true
+}
+
 on_osc_fallback :: proc "c" (
 	command: c.int,
 	frag: vterm.VTermStringFragment,
 	user: rawptr,
 ) -> c.int {
-	context = g_ctx
+	context = runtime.default_context()
+	term := cast(^Terminal)user
 
-	switch OscCommand(command) {
+	osc_cmd := OscCommand(command)
+	switch osc_cmd {
 	case .Cwd:
-		if frag.str == nil || frag.len == 0 {
+		if frag.str == nil || frag.len == 0 do return 0
+		encoded_frag := string(frag.str[:frag.len])
+		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
+
+		filepath, ok := extract_file_uri_path(encoded_frag)
+		libc.printf("[osc] %.*s\n", libc.int(len(filepath)), raw_data(filepath))
+		if !ok do return 0
+		decoded, was_allocation, err := entity.percent_decode(filepath)
+		defer if was_allocation do delete(decoded)
+		if err != nil {
+			log.errorf("Error: %v", err)
 			return 0
 		}
-		
-		encoded_string(frag.str[:frag.len])
-		log.errorf("Encoded string: %v")
 
-		// encoded_frag := string(frag.str)[0:frag.len]
-		// decoded, was_allocation, err := entity.percent_decode(encoded_frag)
-		// defer if was_allocation {
-		//   delete(decoded)
-		// }
-		//if err != nil {
-		//	log.errorf("Error: %v", err)
-		//	return 0
-		//}
-		// TODO: call update_cwd()...
-		sh.update_cwd()
-
-		libc.printf("OSC %d: %.*s\n", command, c.int(frag.len), frag.str)
-
-
+		sh.update_cwd(term.sh_props, decoded)
 		return 1
+
+	case .SemanticPrompt:
+		if frag.str == nil || frag.len == 0 do return 0
+
+		encoded_frag := string(frag.str[:frag.len])
+		log.debugf("Encoded frag(%v): %v", osc_cmd, encoded_frag)
+
 	}
 
 	// Error Unhandeld.
@@ -558,8 +571,6 @@ terminal_scroll_reset :: proc(term: ^Terminal) {
 
 // Init:
 terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
-	capture_rt_ctx()
-
 	term := new(Terminal)
 	status := TerminalStatus.FAIL
 	if term == nil do return term, status
