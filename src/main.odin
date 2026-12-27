@@ -119,7 +119,7 @@ handle_keybind :: proc(sesh: ^s.Session, event: sdl.Event) {
 		vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
 
 	case sdl.K_PAGEUP:
-		if (kmod & .SHIFT) > 0 {
+		if (kmod & .SHIFT) != .NONE {
 			// We override shift pageup key for scrolling.
 			tty.terminal_scroll_page_up(sesh.term)
 		} else {
@@ -127,7 +127,7 @@ handle_keybind :: proc(sesh: ^s.Session, event: sdl.Event) {
 		}
 
 	case sdl.K_PAGEDOWN:
-		if (kmod & .SHIFT) > 0 {
+		if (kmod & .SHIFT) != .NONE {
 			// We override shift-pagedown key for scrolling.
 			tty.terminal_scroll_page_down(sesh.term)
 		} else {

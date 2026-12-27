@@ -581,11 +581,11 @@ terminal_scroll_reset :: proc(term: ^Terminal) {
 
 // Page version for scrolling up.
 terminal_scroll_page_up :: proc(term: ^Terminal) {
-	terminal_scroll_up(term, term.row)
+	terminal_scroll_up(term, int(term.rows))
 }
 
 terminal_scroll_page_down :: proc(term: ^Terminal) {
-	terminal_scroll_down(term, term.row)
+	terminal_scroll_down(term, int(term.rows))
 }
 
 // Init:
