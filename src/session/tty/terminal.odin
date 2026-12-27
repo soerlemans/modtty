@@ -579,7 +579,7 @@ terminal_scroll_reset :: proc(term: ^Terminal) {
 	}
 }
 
-// Page variation.
+// Page version for scrolling up.
 terminal_scroll_page_up :: proc(term: ^Terminal) {
 	terminal_scroll_up(term, term.row)
 }
