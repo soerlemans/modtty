@@ -2,6 +2,9 @@
 modtty
 deps/build/
 
+# Ignore SPALL profiling.
+*.spall
+
 # Odin ignores
 *.bin
 
