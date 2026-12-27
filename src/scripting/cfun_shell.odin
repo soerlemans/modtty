@@ -10,6 +10,7 @@ import j "../ffi/janet"
 import ml "../session/modeline"
 import p "../session/preferences"
 import sh "../session/shell"
+import u "../util"
 
 obtain_shell_props :: proc() -> ^sh.ShellProperties {
 	val := j.janet_dyn("shell-properties")
@@ -25,7 +26,7 @@ obtain_shell_props :: proc() -> ^sh.ShellProperties {
 
 // Register a modeline callback.
 cfun_shell_cwd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 0)
 
 	sh_props := obtain_shell_props()
@@ -34,7 +35,7 @@ cfun_shell_cwd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_shell_cmd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 0)
 
 	sh_props := obtain_shell_props()
@@ -43,14 +44,13 @@ cfun_shell_cmd :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_shell_exit_code :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 0)
 
 	T :: type_of(sh.ShellProperties{}.exit_code)
 	#assert(size_of(T) <= size_of(c.int), "Exit code will be truncated during Janet marshalling.")
 
 	sh_props := obtain_shell_props()
-	log.errorf("sh_props: %v", sh_props.exit_code)
 
 	return j.janet_wrap_integer(c.int(sh_props.exit_code))
 }

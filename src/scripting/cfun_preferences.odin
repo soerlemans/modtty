@@ -72,7 +72,7 @@ unwrap_ccode :: proc(j_ccode: j.Janet) -> (string, bool) {
 
 // Odin function binding (set-font-size <size>).
 cfun_set_font_size :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	if !j.janet_istype(argv[0], .JANET_NUMBER) {
@@ -92,7 +92,7 @@ cfun_set_font_size :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_font_path :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	if !j.janet_istype(argv[0], .JANET_STRING) {
@@ -129,7 +129,7 @@ cfun_set_font_path :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_fg_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -146,7 +146,7 @@ cfun_set_fg_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_bg_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -163,7 +163,7 @@ cfun_set_bg_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_modeline_fg :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -180,7 +180,7 @@ cfun_set_modeline_fg :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_modeline_bg :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -197,7 +197,7 @@ cfun_set_modeline_bg :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_accent_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -214,7 +214,7 @@ cfun_set_accent_color :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_black :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -231,7 +231,7 @@ cfun_set_ansi_color_black :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_red :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -248,7 +248,7 @@ cfun_set_ansi_color_red :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_green :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -265,7 +265,7 @@ cfun_set_ansi_color_green :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_yellow :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -282,7 +282,7 @@ cfun_set_ansi_color_yellow :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet 
 }
 
 cfun_set_ansi_color_blue :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -299,7 +299,7 @@ cfun_set_ansi_color_blue :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_magenta :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -316,7 +316,7 @@ cfun_set_ansi_color_magenta :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet
 }
 
 cfun_set_ansi_color_cyan :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])
@@ -333,7 +333,7 @@ cfun_set_ansi_color_cyan :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
 }
 
 cfun_set_ansi_color_white :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 1)
 
 	ccode, ok := unwrap_ccode(argv[0])

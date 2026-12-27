@@ -140,6 +140,9 @@ main :: proc() {
 	context.logger = log.create_console_logger(log_level)
 	defer log.destroy_console_logger(context.logger)
 
+	// Save context for usage in proc "c" functions.
+	u.capture_rt_ctx()
+
 	// For now we pick 800x600 as default window size.
 	win_w := i32(800)
 	win_h := i32(600)

@@ -16,14 +16,6 @@ ScriptingEnv :: struct {
 }
 
 @(private)
-g_ctx: runtime.Context
-
-@(private)
-capture_rt_ctx :: proc() {
-	g_ctx = context
-}
-
-@(private)
 eval_file :: proc(env: ^j.JanetTable, path: string, allocator := context.allocator) -> bool {
 	data, err := os.read_entire_file(path, allocator)
 	if err != nil {
@@ -58,9 +50,6 @@ init_scripting :: proc(
 	modeline: ^ml.Modeline,
 	sh_props: ^sh.ShellProperties,
 ) -> ^j.JanetTable {
-	// Propagate context to C exposed functions.
-	capture_rt_ctx()
-
 	res := j.janet_init()
 	if res != 0 {
 		log.errorf("Failed to initialize Janet VM (error: %d)", res)

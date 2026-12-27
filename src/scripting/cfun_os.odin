@@ -10,6 +10,7 @@ import j "../ffi/janet"
 
 import ml "../session/modeline"
 import p "../session/preferences"
+import u "../util"
 
 when ODIN_OS == .Windows {
 	foreign import kernel32 "system:kernel32.lib"
@@ -24,7 +25,7 @@ when ODIN_OS == .Windows {
 }
 
 cfun_getpid :: proc "c" (argc: c.int, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_fixarity(argc, 0)
 
 	pid: c.int
