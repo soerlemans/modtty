@@ -579,6 +579,15 @@ terminal_scroll_reset :: proc(term: ^Terminal) {
 	}
 }
 
+// Page variation.
+terminal_scroll_page_up :: proc(term: ^Terminal) {
+	terminal_scroll_up(term, term.row)
+}
+
+terminal_scroll_page_down :: proc(term: ^Terminal) {
+	terminal_scroll_down(term, term.row)
+}
+
 // Init:
 terminal_init :: proc(rows, cols: i32, tun: ^ipc.IpcTunnel = nil) -> (^Terminal, TerminalStatus) {
 	term := new(Terminal)
