@@ -64,6 +64,7 @@ Terminal :: struct {
 	// Rendering & UI state updated by callbacks.
 	// TODO: Move to separate struct.
 	dirty:            bool,
+	// TODO: Mark lines as dirty individually.
 	cursor_pos:       vterm.VTermPos,
 	cursor_visible:   bool,
 	title:            string,
