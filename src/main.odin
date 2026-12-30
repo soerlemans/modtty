@@ -1,11 +1,14 @@
 package main
 
+import "base:runtime"
 import "core:c"
 import "core:c/libc"
 import "core:fmt"
 import "core:log"
 import "core:os"
+import "core:prof/spall"
 import "core:strings"
+import "core:sync"
 import "core:sys/posix"
 
 import sdl "vendor:sdl3"
@@ -44,6 +47,26 @@ update_fps :: proc(ctx: ^FpsContext) {
 		ctx.frame_count = 0
 		ctx.last_tick = current_tick
 	}
+}
+
+spall_ctx: spall.Context
+@(thread_local)
+spall_buffer: spall.Buffer
+
+@(instrumentation_enter)
+spall_enter :: proc "contextless" (
+	proc_address, call_site_return_address: rawptr,
+	loc: runtime.Source_Code_Location,
+) {
+	spall._buffer_begin(&spall_ctx, &spall_buffer, "", "", loc)
+}
+
+@(instrumentation_exit)
+spall_exit :: proc "contextless" (
+	proc_address, call_site_return_address: rawptr,
+	loc: runtime.Source_Code_Location,
+) {
+	spall._buffer_end(&spall_ctx, &spall_buffer)
 }
 
 is_modifier_key :: proc(key: sdl.Keycode) -> bool {
@@ -119,10 +142,20 @@ handle_keybind :: proc(sesh: ^s.Session, event: sdl.Event) {
 		vterm.vterm_keyboard_key(sesh.term.vt, .END, kmod)
 
 	case sdl.K_PAGEUP:
-		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
+		if (kmod & .SHIFT) != .NONE {
+			// We override shift pageup key for scrolling.
+			tty.terminal_scroll_page_up(sesh.term)
+		} else {
+			vterm.vterm_keyboard_key(sesh.term.vt, .PAGEUP, kmod)
+		}
 
 	case sdl.K_PAGEDOWN:
-		vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
+		if (kmod & .SHIFT) != .NONE {
+			// We override shift-pagedown key for scrolling.
+			tty.terminal_scroll_page_down(sesh.term)
+		} else {
+			vterm.vterm_keyboard_key(sesh.term.vt, .PAGEDOWN, kmod)
+		}
 
 	case:
 		// Ignore empty modifiers and if only a shift is present.
@@ -139,6 +172,19 @@ main :: proc() {
 	log_level: log.Level = .Debug when ODIN_DEBUG else .Info
 	context.logger = log.create_console_logger(log_level)
 	defer log.destroy_console_logger(context.logger)
+
+	// Save context for usage in proc "c" functions.
+	u.capture_rt_ctx()
+
+	// TODO: Gate behind configuration option.
+	spall_ctx = spall.context_create("trace_test.spall")
+	defer spall.context_destroy(&spall_ctx)
+
+	buffer_backing := make([]u8, spall.BUFFER_DEFAULT_SIZE)
+	defer delete(buffer_backing)
+
+	spall_buffer = spall.buffer_create(buffer_backing, u32(sync.current_thread_id()))
+	defer spall.buffer_destroy(&spall_ctx, &spall_buffer)
 
 	// For now we pick 800x600 as default window size.
 	win_w := i32(800)
@@ -168,7 +214,15 @@ main :: proc() {
 			case .QUIT:
 				running = false
 
+			case .MOUSE_WHEEL:
+				if event.wheel.y > 0 {
+					tty.terminal_scroll_up(sesh.term)
+				} else {
+					tty.terminal_scroll_down(sesh.term)
+				}
+
 			case .KEY_DOWN:
+				tty.terminal_scroll_reset(sesh.term)
 				handle_keybind(sesh, event)
 
 			case .TEXT_INPUT:
@@ -194,7 +248,6 @@ main :: proc() {
 			}
 		}
 
-		s.poll_shell_ipc(sesh)
 		r.render_clear(sesh.render_ctx, sesh.prefs)
 
 		tty.render_terminal(sesh.term, sesh.render_ctx, sesh.prefs)

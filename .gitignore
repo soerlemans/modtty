@@ -2,6 +2,9 @@
 modtty
 deps/build/
 
+# Ignore SPALL profiling.
+*.spall
+
 # Odin ignores
 *.bin
 
@@ -60,3 +63,4 @@ dkms.conf
 
 # debug information files
 *.dwo
+.aider*

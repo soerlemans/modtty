@@ -38,7 +38,7 @@ macro(add_static_makefile_lib LIB_NAME REPO_URL GIT_TAG BUILD_TARGET LIB_PATH IN
     add_dependencies(${LIB_NAME} ${LIB_NAME}_build)
 endmacro()
 
-# 1. Fetch Janet source repository
+# Fetch Janet source repository.
 FetchContent_Declare(
     janet
     GIT_REPOSITORY https://github.com/janet-lang/janet.git
@@ -73,7 +73,7 @@ set_property(TARGET janet PROPERTY POSITION_INDEPENDENT_CODE ON)
 #    "${janet_SOURCE_DIR}/src/include;${janet_SOURCE_DIR}/src/conf"
 #)
 
-# Libvterm
+# Libvterm.
 # Note requires libtool to be installed to build.
 # sudo apt install libtool libtool-bin.
 add_static_makefile_lib(

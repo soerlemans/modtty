@@ -9,6 +9,7 @@ import j "../ffi/janet"
 
 import ml "../session/modeline"
 import p "../session/preferences"
+import u "../util"
 
 obtain_modeline :: proc() -> ^ml.Modeline {
 	val := j.janet_dyn("modeline-callbacks")
@@ -28,7 +29,7 @@ obtain_modeline :: proc() -> ^ml.Modeline {
 // :interval-ms <integer> amount of time that needs to pass for modeline cell to rerender.
 // :visibility <boolean> What the visibility should be of the modeline cell.
 cfun_register_modeline_cb :: proc "c" (argc: i32, argv: [^]j.Janet) -> j.Janet {
-	context = g_ctx
+	context = u.obtain_rt_ctx()
 	j.janet_arity(argc, 1, 2)
 
 	if !j.janet_istype(argv[0], .JANET_FUNCTION) {

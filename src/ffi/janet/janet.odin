@@ -16,12 +16,22 @@ when ODIN_OS == .Windows {
 		}
 } else when ODIN_OS == .Darwin || ODIN_OS == .Linux {
 		foreign import libjanet {
-				"../../../deps/build/libjanet.a"
+				// "../../../deps/build/libjanet.a",
+				"system:janet"
 		}
 }
 
 // Janet's primary 64-bit tagged value type.
-Janet :: u64
+// Janet :: u64
+Janet :: struct #raw_union {
+    u64:     u64,
+    i64:     i64,
+    number:  f64,
+    pointer: rawptr,
+}
+
+#assert(size_of(Janet) == 8)
+
 JanetString :: cstring
 JanetSymbol :: cstring
 JanetKeyword :: cstring
@@ -190,17 +200,26 @@ foreign libjanet {
 
 	// Wrap:
 	janet_wrap_nil :: proc "c" () -> Janet ---
-	janet_wrap_number :: proc "c" (x: f64) -> Janet ---
+	// janet_wrap_number :: proc "c" (x: f64) -> Janet ---
 	janet_wrap_true :: proc "c" () -> Janet ---
 	janet_wrap_false :: proc "c" () -> Janet ---
 	janet_wrap_boolean :: proc "c" (val: c.bool) -> Janet ---
 	janet_wrap_string :: proc "c" (s: JanetString) -> Janet ---
 	janet_wrap_keyword :: proc "c" (sym: JanetKeyword) -> Janet ---
-  janet_wrap_function :: proc "c" (fn: ^JanetFunction) -> Janet ---
-  janet_wrap_cfunction :: proc "c" (fn: JanetCFunction) -> Janet ---
+  	janet_wrap_function :: proc "c" (fn: ^JanetFunction) -> Janet ---
+  	janet_wrap_cfunction :: proc "c" (fn: JanetCFunction) -> Janet ---
 	janet_wrap_table :: proc "c" (x: ^JanetTable) -> Janet ---
 	janet_wrap_pointer :: proc "c" (x: rawptr) -> Janet ---
-	janet_wrap_integer :: proc "c" (x: c.int) -> Janet ---
+	// janet_wrap_integer :: proc "c" (x: c.int) -> Janet ---
+
+	// TODO explain.
+	when ODIN_OS != .Darwin {
+		janet_wrap_number :: proc "c" (x: f64) -> Janet ---
+        janet_wrap_integer :: proc(x: c.int) -> Janet ---
+    }
+	
+	// TODO: Figure out.
+    // janet_nanbox_from_double :: proc(d: f64) -> Janet ---
 
 	// Unwrap:
 	janet_unwrap_integer :: proc "c" (x: Janet) -> i32 ---
@@ -220,6 +239,18 @@ foreign libjanet {
 	// Error:
   janet_panic         :: proc "c" (format: cstring) ---
   janet_panicf         :: proc "c" (format: cstring, #c_vararg args: ..any) ---
+}
+
+// JANET_NANBOX fixes.
+when ODIN_OS == .Darwin {
+	janet_wrap_number :: proc "c" (r: f64) -> Janet {
+	    return Janet{number = r}
+	}
+	
+	janet_wrap_integer :: proc "c" (x: i32) -> Janet {
+	    return Janet{number = f64(x)}
+	}	
+
 }
 
 // Janet helpers.

@@ -20,9 +20,9 @@ ccode_to_fcolor :: proc(ccode: string) -> sdl.FColor {
 	assert(len(ccode) == CCODE_LEN, "Color code must be 7 long (#RRGGBB hexstring)!")
 	assert(ccode[0] == '#', "Color code must start with #!")
 
-	bytes, ok := hex.decode(transmute([]u8)ccode[1:])
-	if !ok {
-		fmt.eprintf("Invalid hex string \"%s\"\n", ccode)
+	bytes, err := hex.decode(transmute([]u8)ccode[1:])
+	if err != nil {
+		log.errorf("Invalid hex string \"%s\" (%v)", ccode, err)
 		os.exit(1)
 	}
 
@@ -40,9 +40,9 @@ ccode_to_color :: proc(ccode: string) -> sdl.Color {
 	assert(len(ccode) == CCODE_LEN, "Color code must be 7 long (#RRGGBB hexstring)!")
 	assert(ccode[0] == '#', "Color code must start with #!")
 
-	bytes, ok := hex.decode(transmute([]u8)ccode[1:])
-	if !ok {
-		fmt.eprintf("Invalid hex string \"%s\"\n", ccode)
+	bytes, err := hex.decode(transmute([]u8)ccode[1:])
+	if err != nil {
+		log.errorf("Invalid hex string \"%s\" (%v)", ccode, err)
 		os.exit(1)
 	}
 	defer delete(bytes)

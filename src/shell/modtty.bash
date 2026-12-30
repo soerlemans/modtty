@@ -1,71 +1,84 @@
 #!/usr/bin/env bash
 
-function _modtty_json_escape {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\t'/\\t}"
-  printf '%s' "$s"
-}
 
-function _modtty_send_json {
-  [[ -n "${MODTTY_SOCKET:-}" && -S "$MODTTY_SOCKET" ]] || return 0
-  printf '%s\n' "$1" | nc -U -w 0 "$MODTTY_SOCKET" 2>/dev/null || true
-}
+if [[ -z "${_modtty_bash_loaded:-}" ]]; then
+	_modtty_bash_loaded=1
+	_modtty_in_hook=0
+	_modtty_last_cmd=""
 
-_modtty_in_hook=0
+	_modtty_urlencode_path() {
+		local raw="$1"
+		local out="" i ch byte hex
+		local old_lc="${LC_ALL:-}"
 
-function _modtty_preexec {
-  # Skip when interactive prompt is not active or while inside our own hook
-  [[ -n "${COMP_LINE:-}" || "${_modtty_in_hook}" -eq 1 ]] && return 0
-  # Skip firing on the PROMPT_COMMAND itself
-  [[ "$BASH_COMMAND" == "$PROMPT_COMMAND" ]] && return 0
+		# Force C locale so indexing and printf '%02X' operate on raw bytes (UTF-8 safe)
+		LC_ALL=C
+		for ((i = 0; i < ${#raw}; i++)); do
+			ch="${raw:i:1}"
+			case "$ch" in
+				[a-zA-Z0-9.~_/-])
+					out+="$ch"
+					;;
+				*)
+					printf -v hex '%%%02X' "'$ch"
+					out+="$hex"
+					;;
+			esac
+		done
+		if [[ -n "$old_lc" ]]; then
+			export LC_ALL="$old_lc"
+		else
+			unset LC_ALL
+		fi
 
-  _modtty_in_hook=1
-  local raw_cmd="${1:-$BASH_COMMAND}"
-  local cmd_first="${raw_cmd%% *}"
-  local cmd_esc cwd_esc
-  cmd_esc="$(_modtty_json_escape "$cmd_first")"
-  cwd_esc="$(_modtty_json_escape "$PWD")"
-  _modtty_send_json "{\"event\":\"preexec\",\"cmd\":\"$cmd_esc\",\"cwd\":\"$cwd_esc\"}"
-  _modtty_in_hook=0
-}
+		printf '%s' "$out"
+	}
 
-function _modtty_precmd {
-  local exit_code=$?
-  _modeline_in_hook=1
+	_modtty_emit_osc7() {
+		local enc_cwd host
+		host="${HOSTNAME:-$(hostname 2>/dev/null || printf 'localhost')}"
+		enc_cwd="$(_modtty_urlencode_path "$PWD")"
+		printf '\e]7;file://%s%s\e\\' "$host" "$enc_cwd"
+	}
 
-  if [[ "$(trap -p DEBUG)" != *"_modeline_preexec"* ]]; then
-    _modeline_install_debug_trap
-  fi
+	_modtty_preexec() {
+		# Skip during completion, inside our own hooks, or on PROMPT_COMMAND itself
+		[[ -n "${COMP_LINE:-}" || "${_modtty_in_hook}" -eq 1 ]] && return 0
+		[[ -n "${PROMPT_COMMAND:-}" && "$BASH_COMMAND" == "$PROMPT_COMMAND" ]] && return 0
 
-  local cwd_esc
-  cwd_esc="$(_modeline_json_escape "$PWD")"
-  _modeline_send_json "{\"event\":\"precmd\",\"code\":$exit_code,\"cwd\":\"$cwd_esc\"}"
-  _modeline_in_hook=0
-}
+		_modtty_in_hook=1
+		local raw_cmd="${1:-$BASH_COMMAND}"
+		local cmd_first="${raw_cmd%% *}"
+		_modtty_last_cmd="$cmd_first"
 
-function _modtty_install_debug_trap {
-  local existing
-  existing="$(trap -p DEBUG)"
-  # Extract command between outer single quotes if present
-  existing="${existing#trap -- \'}"
-  existing="${existing%\' DEBUG}"
+		# OSC 133 ; C marks command start / output beginning
+		printf '\e]133;C\e\\'
 
-  if [[ -z "$existing" || "$existing" == *"trap -p DEBUG"* ]]; then
-    trap '_modtty_preexec "$BASH_COMMAND"' DEBUG
-  elif [[ "$existing" != *"_modtty_preexec"* ]]; then
-    trap "_modtty_preexec \"\$BASH_COMMAND\"; ${existing}" DEBUG
-  fi
-}
+		_modtty_in_hook=0
+	}
 
-if [[ $- == *i* ]]; then
-  trap '_modtty_preexec "$BASH_COMMAND"' DEBUG
-  if [[ -z "${PROMPT_COMMAND:-}" ]]; then
-    PROMPT_COMMAND="_modtty_precmd"
-  elif [[ "$PROMPT_COMMAND" != *"_modtty_precmd"* ]]; then
-    PROMPT_COMMAND="_modtty_precmd;${PROMPT_COMMAND#;}"
-  fi
+	_modtty_precmd() {
+		local exit_code=$?
+
+		# Guard against re-entry when PROMPT_COMMAND runs
+		if [[ "${_modtty_in_hook}" -eq 1 ]]; then
+			return 0
+		fi
+		_modtty_in_hook=1
+
+		# OSC 133 ; D;<exit_code> then A (next prompt) + OSC 7 (encoded CWD)
+		printf '\e]133;D;%d\e\\\e]133;A\e\\' "$exit_code"
+		_modtty_emit_osc7
+
+		_modtty_in_hook=0
+	}
+
+	if [[ $- == *i* ]]; then
+		trap '_modtty_preexec "$BASH_COMMAND"' DEBUG
+		if [[ -z "${PROMPT_COMMAND:-}" ]]; then
+			PROMPT_COMMAND="_modtty_precmd"
+		elif [[ "$PROMPT_COMMAND" != *"_modtty_precmd"* ]]; then
+			PROMPT_COMMAND="_modtty_precmd;${PROMPT_COMMAND#;}"
+		fi
+	fi
 fi
